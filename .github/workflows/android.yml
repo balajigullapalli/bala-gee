@@ -95,12 +95,15 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Make test audio ("hey balaji")
+        continue-on-error: true
         run: |
-          sudo apt-get update -qq && (sudo apt-get install -y -qq libttspico-utils || sudo apt-get install -y -qq espeak-ng)
-          if command -v pico2wave >/dev/null; then pico2wave -l en-GB -w raw.wav "Hey Balaji."; pico2wave -l en-GB -w raw2.wav "Hey Balaji, what time is it?";
-          else espeak-ng -w raw.wav "Hey Balaji."; espeak-ng -w raw2.wav "Hey Balaji, what time is it?"; fi
-          ffmpeg -loglevel error -y -i raw.wav -ar 16000 -ac 1 -c:a pcm_s16le hey.wav
-          ffmpeg -loglevel error -y -i raw2.wav -ar 16000 -ac 1 -c:a pcm_s16le hey2.wav
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng sox
+          espeak-ng -v en-us -s 140 -w raw.wav "Hey Balaji."
+          espeak-ng -v en-us -s 140 -w raw2.wav "Hey Balaji, what time is it?"
+          sox raw.wav -r 16000 -c 1 -b 16 -e signed-integer hey.wav
+          sox raw2.wav -r 16000 -c 1 -b 16 -e signed-integer hey2.wav
+          ls -la hey*.wav
       - name: Run app on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

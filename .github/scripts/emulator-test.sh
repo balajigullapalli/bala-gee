@@ -38,10 +38,11 @@ sleep 2
 adb exec-out screencap -p > emu/screen-app.png
 
 # 2) real audio through the offline speech model
-adb push hey.wav /sdcard/Android/data/$PKG/files/hey.wav >/dev/null
-adb push hey2.wav /sdcard/Android/data/$PKG/files/hey2.wav >/dev/null
-adb shell am start -n $ACT --es wav /sdcard/Android/data/$PKG/files/hey.wav > /dev/null; sleep 8
-adb shell am start -n $ACT --es wav /sdcard/Android/data/$PKG/files/hey2.wav > /dev/null; sleep 8
+for w in hey.wav hey2.wav; do
+  [ -f $w ] || { echo "no $w (audio tools unavailable)"; continue; }
+  adb push $w /sdcard/Android/data/$PKG/files/$w >/dev/null
+  adb shell am start -n $ACT --es wav /sdcard/Android/data/$PKG/files/$w > /dev/null; sleep 8
+done
 
 adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell dumpsys activity services $PKG > emu/service-after-home.txt 2>&1
