@@ -11,12 +11,19 @@ fs.mkdirSync(SHOTS, { recursive: true });
 // Fake microphone + speaker + Claude AI, injected before the app loads.
 const FAKES = () => {
   window.__spoken = []; window.__opened = []; window.__recStarts = 0; window.__aiCalls = [];
+  // Behaves like Android Chrome: when continuous=false, recognition ENDS after each final sentence.
   class FakeRec {
     constructor() { window.__rec = this; this.running = false; }
-    start() { if (this.running) throw new Error('InvalidStateError'); this.running = true; window.__recStarts++; }
+    start() {
+      if (this.running) throw new Error('InvalidStateError');
+      this.running = true; window.__recStarts++;
+      window.__recContinuous = this.continuous;
+      setTimeout(() => { this.onstart && this.onstart(); this.onaudiostart && this.onaudiostart(); }, 0);
+    }
     stop() { this.running = false; setTimeout(() => this.onend && this.onend(), 0); }
     abort() { this.running = false; setTimeout(() => this.onend && this.onend(), 0); }
   }
+  window.__micError = (code) => { const r = window.__rec; r.onerror({ error: code }); r.running = false; r.onend(); };
   window.SpeechRecognition = FakeRec; window.webkitSpeechRecognition = FakeRec;
   // say(text): what the user speaks. Interim partials first, then the final result.
   window.__say = (text) => {
@@ -26,6 +33,7 @@ const FAKES = () => {
     const half = text.split(' ').slice(0, Math.ceil(text.split(' ').length / 2)).join(' ');
     r.onresult({ resultIndex: 0, results: [mk(half, false)] });
     r.onresult({ resultIndex: 0, results: [mk(text, true)] });
+    if (!r.continuous) { r.running = false; setTimeout(() => r.onend && r.onend(), 0); }
     return 'ok';
   };
   window.speechSynthesis.speak = (u) => { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 30); };
@@ -48,7 +56,8 @@ function check(name, cond, detail) {
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: ANDROID_UA });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -57,7 +66,13 @@ function check(name, cond, detail) {
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__balagee.setOpener((u) => { window.__opened.push(u); return true; }));
 
-  const say = async (t, wait = 250) => { const r = await page.evaluate((x) => window.__say(x), t); await page.waitForTimeout(wait); return r; };
+  // Like a person: wait until the mic is listening again (the beep), then speak.
+  const say = async (t, wait = 250) => {
+    await page.waitForFunction(() => window.__rec && window.__rec.running, null, { timeout: 3000 }).catch(() => {});
+    const r = await page.evaluate((x) => window.__say(x), t);
+    if (r !== 'ok') console.log('   (mic was not running when saying: ' + t + ')');
+    await page.waitForTimeout(wait); return r;
+  };
   const pill = () => page.textContent('#pill');
   const lastBot = () => page.evaluate(() => [...document.querySelectorAll('.msg.bot')].pop().textContent);
   const spoken = () => page.evaluate(() => window.__spoken.slice());
@@ -72,9 +87,19 @@ function check(name, cond, detail) {
   await page.waitForTimeout(150);
   check('E2E-02 tap orb starts mic, waits for wake word', (await pill()) === 'Waiting for "Hey Balagee"' && (await page.evaluate(() => window.__recStarts)) === 1);
 
-  // E2E-03 speech without wake word is ignored
+  check('E2E-02b Android mode: one-sentence listening (continuous off)', (await page.evaluate(() => window.__recContinuous)) === false);
+  check('E2E-02c mic status shows listening', /Listening/.test(await page.textContent('#micStatus')));
+
+  // E2E-03 speech without wake word is ignored — but the user SEES what was heard
   await say('what is the time');
   check('E2E-03 speech before wake word is ignored', (await page.$$('.msg.you')).length === 0);
+  check('E2E-03b heard text is shown with "waiting for Hey Balagee"', /Heard: “what is the time”.*waiting/.test(await page.textContent('#live')));
+  check('E2E-03c mic restarted after the sentence ended (Android)', await page.evaluate(() => window.__rec.running));
+
+  // E2E-03d Android-style mishear still wakes
+  await say('Hey Bologi');
+  check('E2E-03d mishear "Hey Bologi" wakes it', (await pill()) === 'Session active');
+  await say('stop session');
 
   // E2E-04 wake word
   await say('Hey Balaji');
@@ -196,6 +221,17 @@ function check(name, cond, detail) {
   await say("Hi! I'm listening.");
   check('E2E-28 own spoken reply (echo) is ignored', (await page.$$('.msg.you')).length === nMsgs);
   await page.click('#orb'); await page.waitForTimeout(150);
+
+  // E2E-29 microphone errors are explained, not silent
+  await page.click('#orb'); await page.waitForTimeout(200);
+  await page.evaluate(() => window.__micError('not-allowed')); await page.waitForTimeout(150);
+  const sysMsgs = await page.$$eval('.msg.sys', (els) => els.map((e) => e.textContent));
+  check('E2E-29 "mic blocked" shows how to allow it', /Site settings → Microphone/.test(sysMsgs.join(' ')) && /blocked/.test(await page.textContent('#micStatus')));
+  await page.click('#orb'); await page.waitForTimeout(200);
+  await page.evaluate(() => window.__micError('audio-capture')); await page.waitForTimeout(150);
+  check('E2E-30 "mic busy" explains another app is using it', /another app is using it/.test((await page.$$eval('.msg.sys', (els) => els.map((e) => e.textContent))).join(' ')));
+  const diagTxt = await page.evaluate(() => { document.getElementById('openSettings').click(); const t = document.getElementById('diagLog').textContent; document.getElementById('settings').close(); return t; });
+  check('E2E-31 Microphone check log records events and errors', /mic started/.test(diagTxt) && /error: audio-capture/.test(diagTxt), diagTxt.slice(0, 200));
 
   check('E2E-27 no JavaScript errors during the whole demo', errors.length === 0, errors.join('; '));
 

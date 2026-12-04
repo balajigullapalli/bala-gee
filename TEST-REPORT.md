@@ -8,7 +8,24 @@ Run date: 4 Dec 2026. Engine: `src/core.js`. App: `dist/index.html`.
 | Browser demo test (`node tests/e2e.js`) | Real Chromium at phone size, simulated mic, speaker and AI | **32/32 pass** |
 | Fuzz test (`node tests/fuzz.js`) | 5,000 random/garbled sentences | **0 crashes, 0 false wakes, 0 actions while asleep** |
 
-## Bugs found by testing and fixed
+## Round 2 — fixes after real-phone feedback (4 Dec 2026)
+
+Reported: "not waking by my command", "can't do AI model".
+
+| Problem | Cause | Fix | Proven by |
+|---|---|---|---|
+| Nothing appeared when speaking | Android Chrome's continuous listening mode is unreliable; mic errors were retried silently | One-sentence-at-a-time listening on Android with instant restart; every mic error explained on screen; Microphone check log | E2E-02b, 03c, 29–31 |
+| Wake word missed | Android mishears "Balagee" (Bologi, Valaji, Baleji, Hey Bala…) | Sound-alike matching (25 accepted mishears, 26 rejected near-misses) | Unit TC-W |
+| Couldn't see what it heard | — | Shows "Heard: …" under the orb, even when not woken | E2E-03b |
+| AI didn't work | No key; vague error | Step-by-step key setup, Test AI button, exact error for wrong key / no credit / busy / offline, model fallback | AI-01…AI-12 |
+| Key lost | Tapping Close discarded the key | Done/Close now saves | AI-03 |
+| AI stuck after one failure | Two user messages in a row are rejected by the API | Unanswered question dropped | AI-08 |
+| Test AI tap missed | Status text shrank and moved the button mid-tap | Layout fixed | AI-02 |
+| Repeated typed command ignored | Voice double-fire filter applied to typing | Filter only for voice | AI-05 |
+
+Totals now: **160/160 unit · 40/40 browser (Android mode) · 15/15 AI · fuzz 0 issues**.
+
+## Bugs found by testing and fixed (round 1)
 
 1. Syntax error in the app-name table (`what's app`) — caught on first test run.
 2. Message and email text lost its capitals ("Meeting moved to Monday" became lowercase). Now keeps your original wording.

@@ -20,12 +20,20 @@ test.describe('TC-W  Wake word', () => {
   ];
   for (const v of variants) test(`wakes on "${v}"`, () => assert.equal(B.detectWake(v).woke, true));
 
-  const negatives = ['hello there', 'what is the time', 'hey google', 'alexa', 'bala', 'global gee', 'hey bob'];
+  const mishears = ['Hey Bologi', 'hey Valaji', 'hey baleji', 'Hey palaji', 'hey bellagi', 'ok bolaji', 'hey bala gi',
+    'hey baala jee', 'hey bhalaji', 'hey ballaji', 'hey vala ji', 'Hey Bala', 'hey bala what time is it'];
+  for (const v of mishears) test(`wakes on Android mishear "${v}"`, () => assert.equal(B.detectWake(v).woke, true));
+
+  const negatives = ['hello there', 'what is the time', 'hey google', 'alexa', 'bala', 'global gee', 'hey bob',
+    'hey baby', 'hey buddy', 'I love Bali', 'call baba', 'allergy', 'bulgaria is nice', 'hey bajaj', 'hey bharti',
+    'hey balance', 'hey ballad', 'hey Bhaji', 'my friend bala is here'];
   for (const v of negatives) test(`does NOT wake on "${v}"`, () => assert.equal(B.detectWake(v).woke, false));
 
   test('captures command after wake word', () => {
     assert.equal(B.detectWake('Hey Balagee what is the time').rest, 'what is the time');
     assert.equal(B.detectWake('hey balaji, call mom').rest, 'call mom');
+    assert.equal(B.detectWake('hey Valaji what time is it').rest, 'what time is it');
+    assert.equal(B.detectWake('hey bala what time is it').rest, 'what time is it');
   });
 });
 

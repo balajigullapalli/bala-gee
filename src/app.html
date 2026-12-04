@@ -46,7 +46,13 @@
   .orb.speaking { animation: pulse .6s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,181,71,.45), 0 10px 40px rgba(0,0,0,.5);} 50% { box-shadow: 0 0 0 18px rgba(255,181,71,0), 0 10px 40px rgba(0,0,0,.5);} }
   @keyframes spin { to { filter: hue-rotate(360deg); } }
-  .live { min-height: 24px; margin-top: 12px; color: var(--muted); font-size: 15px; text-align: center; font-style: italic; }
+  .live { min-height: 24px; margin-top: 4px; color: var(--text); font-size: 15px; text-align: center; }
+  .live .note { color: var(--muted); font-size: 13px; }
+  .micstatus { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .micstatus.bad { color: var(--danger); }
+  .diag { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font: 12px/1.4 ui-monospace, monospace; color: var(--muted); max-height: 160px; overflow: auto; white-space: pre-wrap; }
+  .steps { margin: 6px 0 8px 18px; padding: 0; color: var(--muted); font-size: 13px; }
+  .steps a { color: var(--accent); }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin-top: 2px; }
   .hint b { color: var(--text); }
 
@@ -98,6 +104,7 @@
 
   <div class="stage">
     <button class="orb" id="orb" aria-label="Start or stop Bala-Gee"><div class="inner" id="orbText">Tap to start</div></button>
+    <div class="micstatus" id="micStatus">🎤 Microphone off</div>
     <div class="live" id="live"></div>
     <div class="hint" id="hint">Tap the orb, then say <b>"Hey Balagee"</b>. Say <b>"stop session"</b> when done.</div>
   </div>
@@ -133,14 +140,27 @@
         <option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option>
       </select></label>
 
-    <h3>AI brain</h3>
-    <p class="small" id="aiStatus">Checking…</p>
-    <label class="toggle" style="gap:8px">Anthropic API key (only if opened outside Claude)
-      <input type="password" id="optKey" placeholder="sk-ant-…" style="max-width:170px"></label>
+    <h3 id="aiSection">AI brain (Claude)</h3>
+    <p class="small" id="aiStatus" style="min-height:3.2em">Checking…</p>
+    <ol class="steps">
+      <li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a> and sign in.</li>
+      <li>Add a little credit under <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">Billing</a> (needed for the key to work).</li>
+      <li>Tap <b>Create key</b>, copy it, paste it below, tap <b>Test AI</b>.</li>
+    </ol>
+    <div class="row">
+      <input type="password" id="optKey" placeholder="sk-ant-api03-…" autocomplete="off" aria-label="Anthropic API key">
+      <button type="button" id="testAi">Test AI</button>
+    </div>
+    <p class="small">The key is stored only on this phone and sent only to Anthropic.</p>
+
+    <h3>Microphone check</h3>
+    <p class="small">What the microphone is doing (newest first). Shows the exact reason if it can't hear you.</p>
+    <div class="diag" id="diagLog"></div>
+    <button class="btn" id="testMic" type="button" style="margin-top:8px">Test microphone</button>
 
     <div style="display:flex; gap:8px; margin-top:18px">
       <button class="btn primary" id="saveSettings" type="button">Save</button>
-      <button class="btn" id="closeSettings" type="button">Close</button>
+      <button class="btn" id="closeSettings" type="button">Done</button>
     </div>
   </div>
 </dialog>
@@ -238,112 +258,185 @@
 
   // ------------------------------------------------------------ the ears
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, dictation = null, earsPaused = false, restartTimer = null, failures = 0;
-  var engine = 'none';
+  var IS_ANDROID = /Android/i.test(navigator.userAgent);
+  var rec = null, dictation = null, earsPaused = false, restartTimer = null;
+  var engine = 'none', quickEnds = 0, lastStartAt = 0, gotAudio = false, netErrors = 0;
+  var diag = [];
+  function logMic(ev) {
+    var line = new Date().toLocaleTimeString() + '  ' + ev;
+    diag.push(line); if (diag.length > 40) diag.shift();
+    var box = $('diagLog'); if (box) box.textContent = diag.slice().reverse().join('\n');
+  }
+  function micStatus(text, bad) {
+    var el = $('micStatus'); el.textContent = text; el.className = 'micstatus' + (bad ? ' bad' : '');
+  }
+  var heardTimer = null;
+  function showHeard(text, note) {
+    var el = $('live');
+    el.textContent = '';
+    var q = document.createElement('span'); q.textContent = 'Heard: “' + text + '”';
+    el.appendChild(q);
+    if (note) { var n = document.createElement('span'); n.className = 'note'; n.textContent = '  ' + note; el.appendChild(n); }
+    clearTimeout(heardTimer); heardTimer = setTimeout(function () { el.textContent = ''; }, 6000);
+  }
 
-  function startNative() {
-    rec = new SR();
-    rec.lang = settings.lang; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-    rec.onresult = function (ev) {
+  var MIC_ERRORS = {
+    'not-allowed': 'Microphone permission is blocked. In Chrome tap ⋮ → Settings → Site settings → Microphone, allow this site (or for the installed app: long-press the Bala-Gee icon → App info → Permissions → Microphone → Allow). Then tap the orb again.',
+    'service-not-allowed': 'This browser does not allow speech recognition. Open Bala-Gee in Google Chrome (not Samsung Internet) and make sure the Google app is installed and up to date.',
+    'audio-capture': 'No microphone found, or another app is using it (a call, a recorder, Bixby, Google Assistant). Close that app and tap the orb again.',
+    'language-not-supported': 'Your phone cannot recognise this speech language. Change "Speech language" in ⚙ Settings to English (US).',
+    'network': 'Speech recognition needs internet (Chrome sends audio to Google to turn it into text). Check your connection.'
+  };
+
+  function makeRec() {
+    var r = new SR();
+    r.lang = settings.lang;
+    // Android Chrome's "continuous" mode is unreliable (repeats or stops silently), so on Android
+    // we listen one sentence at a time and immediately start again — the user never notices.
+    r.continuous = !IS_ANDROID;
+    r.interimResults = true; r.maxAlternatives = 1;
+    r.onstart = function () { lastStartAt = Date.now(); gotAudio = false; logMic('mic started'); micStatus('🎤 Listening' + (session.state === 'active' ? '' : ' for “Hey Balagee”')); };
+    r.onaudiostart = function () { gotAudio = true; logMic('audio flowing'); };
+    r.onspeechstart = function () { logMic('speech detected'); micStatus('🎤 Hearing you…'); };
+    r.onresult = function (ev) {
       var interim = '';
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        var r = ev.results[i];
-        if (r.isFinal) { $('live').textContent = ''; handle(r[0].transcript, 'voice'); }
-        else interim += r[0].transcript;
+        var res = ev.results[i];
+        if (res.isFinal) { logMic('final: "' + res[0].transcript + '"'); handle(res[0].transcript, 'voice'); }
+        else interim += res[0].transcript;
       }
-      if (interim) $('live').textContent = interim;
+      if (interim) { clearTimeout(heardTimer); $('live').textContent = interim + '…'; }
+      netErrors = 0;
     };
-    rec.onerror = function (ev) {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-        rec = null;
-        addMsg('sys', 'Microphone blocked here. Trying Claude dictation…');
-        startDictation();
-      }
+    r.onerror = function (ev) {
+      logMic('error: ' + ev.error);
+      if (ev.error === 'no-speech' || ev.error === 'aborted') return; // normal; onend restarts
+      if (ev.error === 'network' && ++netErrors < 4) { micStatus('🎤 Reconnecting…', true); return; }
+      var msg = MIC_ERRORS[ev.error] || ('Microphone error: ' + ev.error + '. Tap the orb to try again.');
+      if (ev.error === 'not-allowed' && dictation && embedded) { startDictation(); return; }
+      stopAll(msg); micStatus('🎤 ' + (ev.error === 'not-allowed' ? 'Microphone blocked' : 'Microphone stopped'), true);
     };
-    rec.onend = function () {
+    r.onend = function () {
+      logMic('mic ended');
       if (!running || earsPaused || engine !== 'native') return;
+      // Avoid a restart storm if the phone keeps ending instantly.
+      var quick = Date.now() - lastStartAt < 1000 && !gotAudio;
+      quickEnds = quick ? quickEnds + 1 : 0;
+      if (quickEnds > 8) { stopAll('The microphone keeps stopping immediately. Close other apps using the mic (Bixby, Google Assistant, calls), then tap the orb.'); micStatus('🎤 Microphone stopped', true); return; }
       clearTimeout(restartTimer);
-      restartTimer = setTimeout(function () { try { rec && rec.start(); failures = 0; } catch (e) { if (++failures > 5) stopAll('Microphone stopped.'); } }, 250);
+      restartTimer = setTimeout(listenAgain, quickEnds > 3 ? 1500 : netErrors ? 2500 : 150);
     };
-    rec.start();
+    return r;
+  }
+  function listenAgain() {
+    if (!running || earsPaused || engine !== 'native') return;
+    try { rec.start(); } catch (e) { logMic('restart skipped: ' + e.message); }
+  }
+
+  function startNative() {
+    rec = makeRec();
     engine = 'native';
+    rec.start();
   }
 
   var dictationWired = false;
   function startDictation() {
-    if (!dictation) { addMsg('sys', 'Voice input is not available in this browser. You can still type below.'); stopAll(); return; }
+    if (!dictation) {
+      stopAll(SR ? MIC_ERRORS['not-allowed'] : 'This browser has no speech recognition. Open Bala-Gee in Google Chrome. You can still type below.');
+      micStatus('🎤 Voice not available here', true); return;
+    }
     engine = 'dictation';
     if (!dictationWired) {
       dictationWired = true;
-      dictation.onPartial(function (e) { $('live').textContent = e.text; });
-      dictation.onFinal(function (e) { $('live').textContent = ''; handle(e.text, 'voice'); });
+      dictation.onPartial(function (e) { $('live').textContent = e.text + '…'; });
+      dictation.onFinal(function (e) { handle(e.text, 'voice'); });
       dictation.onState(function (e) {
+        logMic('dictation ' + e.state + (e.reason ? ' (' + e.reason + ')' : ''));
         if (e.state !== 'idle' || !running || engine !== 'dictation') return;
         if (e.reason === 'viewer_stopped') { stopAll('Stopped listening.'); return; }
-        dictation.start().catch(function () { addMsg('sys', 'Microphone paused by the browser — tap the orb to keep listening.'); stopAll(); });
+        dictation.start().catch(function () { stopAll('Microphone paused by the browser — tap the orb to keep listening.'); });
       });
     }
+    micStatus('🎤 Listening');
     dictation.start().catch(function (err) {
-      addMsg('sys', err && err.code === 'not_granted' ? 'Microphone permission was declined. You can type instead.' : 'Could not start the microphone. Tap the orb to retry.');
-      stopAll();
+      stopAll(err && err.code === 'not_granted' ? 'Microphone permission was declined. You can type instead.' : 'Could not start the microphone. Tap the orb to retry.');
     });
   }
 
   function pauseEars() {
     earsPaused = true;
+    clearTimeout(restartTimer);
     try { if (engine === 'native' && rec) rec.abort(); } catch (e) {}
   }
   function resumeEars() {
     earsPaused = false;
-    if (!running) return;
-    if (engine === 'native' && rec) { try { rec.start(); } catch (e) {} }
+    if (!running || engine !== 'native') return;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(listenAgain, 60);
   }
 
   function startAll() {
-    running = true; failures = 0; holdScreen(true);
+    running = true; quickEnds = 0; netErrors = 0; holdScreen(true);
     try { if (window.speechSynthesis) speechSynthesis.getVoices(); } catch (e) {}
-    // Inside Claude, use Claude's dictation (allowed in the embedded page); in a normal browser tab, use the phone's recogniser.
-    if (dictation && window.top !== window) startDictation();
-    else if (SR) { try { startNative(); } catch (e) { startDictation(); } }
+    micStatus('🎤 Starting microphone…');
+    if (dictation && embedded) startDictation();
+    else if (SR) { try { startNative(); } catch (e) { logMic('start failed: ' + e.message); startDictation(); } }
     else startDictation();
     refreshUi();
-    if (running) addMsg('sys', 'Listening for "Hey Balagee"…');
+    if (running) addMsg('sys', 'Microphone on. Say "Hey Balagee". What I hear appears under the orb.');
   }
   function stopAll(why) {
     running = false; engine = 'none'; holdScreen(false);
+    clearTimeout(restartTimer);
     try { rec && rec.abort(); } catch (e) {}
     try { dictation && dictation.stop(); } catch (e) {}
     rec = null; $('live').textContent = '';
+    micStatus('🎤 Microphone off');
     if (why) addMsg('sys', why);
     refreshUi();
   }
 
   // ------------------------------------------------------------- AI brain
   var sample = null;
+  var MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
   function aiStatusText() {
-    if (sample) return 'Connected to Claude. Questions that are not phone commands go to the AI.';
-    if (settings.key) return 'Using your Anthropic API key from this phone.';
-    return 'Not connected. Open this inside Claude, or add an API key, for AI answers.';
+    if (sample) return '✅ Connected to Claude (inside the Claude app).';
+    if (settings.key) return 'Key saved. Tap "Test AI" to check it works.';
+    return '⚠️ No key yet. Questions that are not phone commands need an Anthropic API key.';
+  }
+  function aiError(code, message) { var e = new Error(message); e.code = code; return e; }
+  function callAnthropic(history, modelIdx) {
+    modelIdx = modelIdx || 0;
+    return fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': settings.key, 'anthropic-version': '2023-06-01',
+                 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: MODELS[modelIdx], max_tokens: 300, system: B.SYSTEM_PROMPT, messages: history })
+    }).catch(function () {
+      throw aiError('offline', 'I could not reach the AI. Check your internet connection.');
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.ok) return (j.content || []).map(function (c) { return c.text || ''; }).join('').trim() || '…';
+        var m = (j.error && j.error.message) || ('HTTP ' + r.status);
+        if ((r.status === 404 || /model/i.test(m) && r.status === 400) && modelIdx + 1 < MODELS.length) return callAnthropic(history, modelIdx + 1);
+        if (r.status === 401) throw aiError('bad_key', 'The API key was rejected. Copy it again from console.anthropic.com → API keys, and paste it in ⚙ Settings.');
+        if (r.status === 403) throw aiError('forbidden', 'This API key is not allowed to do that. Create a new key at console.anthropic.com.');
+        if (/credit|billing|balance/i.test(m)) throw aiError('no_credit', 'Your Anthropic account has no credit. Add some at console.anthropic.com → Billing (a small amount lasts a long time).');
+        if (r.status === 429) throw aiError('rate_limited', 'Too many questions too quickly. Wait a few seconds and ask again.');
+        if (r.status >= 500 || r.status === 529) throw aiError('busy', 'The AI service is busy right now. Try again in a moment.');
+        throw aiError('api', 'The AI returned an error: ' + m);
+      });
+    });
   }
   function askAi(history) {
-    var msgs = history.map(function (m, i) {
-      return { role: m.role, content: i === 0 ? B.SYSTEM_PROMPT + '\n\nUser said: ' + m.content : m.content };
-    });
     if (sample) {
+      var msgs = history.map(function (m, i) {
+        return { role: m.role, content: i === 0 ? B.SYSTEM_PROMPT + '\n\nUser said: ' + m.content : m.content };
+      });
       return sample(msgs, { modelTier: 'quick', cache: false }).then(function (r) { return r.text; });
     }
-    if (settings.key) {
-      return fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': settings.key, 'anthropic-version': '2023-06-01',
-                   'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 300, system: B.SYSTEM_PROMPT, messages: history })
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.error) throw new Error(j.error.message);
-        return j.content.map(function (c) { return c.text || ''; }).join('').trim();
-      });
-    }
-    return Promise.reject(new Error('no-ai'));
+    if (settings.key) return callAnthropic(history);
+    return Promise.reject(aiError('no_key', 'To answer questions like that I need my AI brain. Tap ⚙ Settings, paste your Anthropic API key under "AI brain", then tap Test AI.'));
   }
 
   // --------------------------------------------------------- in-app clock
@@ -389,12 +482,15 @@
     text = String(text || '').trim();
     if (!text) return;
     var nowMs = Date.now();
-    if (text === lastHeard.text && nowMs - lastHeard.at < 1500) return; // recogniser double-fire
-    if (source === 'voice' && isEcho(text)) return;                      // heard our own voice
-    lastHeard = { text: text, at: nowMs };
+    if (source === 'voice') {
+      if (text === lastHeard.text && nowMs - lastHeard.at < 1500) return; // recogniser double-fire
+      if (isEcho(text)) return;                                           // heard our own voice
+      lastHeard = { text: text, at: nowMs };
+    }
 
     var r = session.hear(text, new Date());
     if (r.timeout) { addMsg('sys', r.timeout.reply); }
+    if (source === 'voice') showHeard(text, r.event === 'ignored' ? '— waiting for “Hey Balagee”' : '');
     if (r.event === 'ignored') {
       if (source === 'typed') addMsg('sys', 'Sleeping — start with "Hey Balagee".');
       refreshUi();
@@ -411,10 +507,12 @@
         busy = false; addMsg('bot', answer, 'Bala-Gee · AI'); speak(answer);
       }).catch(function (err) {
         busy = false;
-        var msg = err && err.message === 'no-ai'
-          ? "I can't reach my AI brain here. Open me inside Claude, or add an API key in settings."
-          : 'Sorry, the AI did not answer. ' + (err && err.code === 'rate_limited' ? 'Too many questions — wait a moment.' : 'Please try again.');
-        addMsg('bot', msg, 'Bala-Gee'); refreshUi(); resumeEars(); speak(msg);
+        session.history.pop(); // drop the unanswered question so the next one still works
+        var msg = (err && err.message) || 'The AI did not answer. Please try again.';
+        if (err && err.code === 'rate_limited' && sample) msg = 'Too many questions — wait a moment.';
+        addMsg('bot', msg, 'Bala-Gee');
+        if (err && (err.code === 'no_key' || err.code === 'bad_key' || err.code === 'no_credit')) addSettingsButton();
+        refreshUi(); resumeEars(); speak(err && err.code === 'no_key' ? 'I need an API key for that. Open settings to add it.' : msg);
       });
       return;
     }
@@ -422,6 +520,12 @@
     if (r.action) { scheduleLocal(r); runAction(r.action); }
     refreshUi();
     speak(r.reply);
+  }
+
+  function addSettingsButton() {
+    var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'action'; bt.textContent = '⚙  Open AI settings';
+    bt.onclick = function () { openSettings('aiSection'); };
+    $('log').appendChild(bt); $('log').scrollTop = 1e9;
   }
 
   // ------------------------------------------- keep screen on while listening
@@ -486,23 +590,44 @@
     });
   }
   $('addContact').onclick = function () { readContacts(); contacts.push({ name: '', phone: '', email: '', aliases: [] }); renderContacts(); };
-  $('openSettings').onclick = function () {
+  function openSettings(scrollTo) {
     renderContacts();
     $('optVoice').checked = settings.voice; $('optAuto').checked = settings.auto;
     $('optIdle').value = settings.idleMin; $('optLang').value = settings.lang; $('optKey').value = settings.key;
     $('aiStatus').textContent = aiStatusText();
+    $('diagLog').textContent = diag.slice().reverse().join('\n') || '(no microphone events yet — tap the orb first)';
     $('settings').showModal();
-  };
-  $('closeSettings').onclick = function () { $('settings').close(); };
-  $('saveSettings').onclick = function () {
+    if (scrollTo) setTimeout(function () { $(scrollTo).scrollIntoView({ block: 'start' }); }, 50);
+  }
+  function saveSettings(quiet) {
     readContacts();
     contacts = contacts.filter(function (c) { return c.name; });
     settings.voice = $('optVoice').checked; settings.auto = $('optAuto').checked;
-    settings.idleMin = Math.max(0, +$('optIdle').value || 0); settings.lang = $('optLang').value; settings.key = $('optKey').value.trim();
+    settings.idleMin = Math.max(0, +$('optIdle').value || 0); settings.lang = $('optLang').value;
+    settings.key = $('optKey').value.replace(/\s+/g, '');
     save('contacts', contacts); save('settings', settings);
     session.contacts = contacts; session.idleTimeoutMs = settings.idleMin * 60000;
     if (rec) rec.lang = settings.lang;
-    $('settings').close(); addMsg('sys', 'Settings saved.');
+    if (!quiet) addMsg('sys', 'Settings saved.');
+  }
+  $('openSettings').onclick = function () { openSettings(); };
+  $('closeSettings').onclick = function () { saveSettings(true); $('settings').close(); };
+  $('saveSettings').onclick = function () { saveSettings(); $('settings').close(); };
+  $('optKey').addEventListener('change', function () { saveSettings(true); }); // save quietly: changing text here would move the Test button mid-tap
+  $('testAi').onclick = function () {
+    saveSettings(true);
+    var st = $('aiStatus');
+    if (!settings.key && !sample) { st.textContent = '⚠️ Paste your API key first.'; return; }
+    if (settings.key && !/^sk-ant-/.test(settings.key)) { st.textContent = '⚠️ That does not look like an Anthropic key (it should start with sk-ant-).'; return; }
+    st.textContent = 'Testing…';
+    askAi([{ role: 'user', content: 'Reply with exactly: Bala-Gee AI is working.' }])
+      .then(function (t) { st.textContent = '✅ Works! The AI said: ' + t; })
+      .catch(function (e) { st.textContent = '❌ ' + e.message; });
+  };
+  $('testMic').onclick = function () {
+    $('settings').close();
+    if (!running) startAll();
+    addMsg('sys', 'Mic test: say anything. Your words appear under the orb. If nothing appears, open ⚙ Settings → Microphone check to see why.');
   };
 
   // Light up Claude-provided extras when available (null outside Claude).

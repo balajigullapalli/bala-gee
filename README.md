@@ -30,7 +30,7 @@ A voice assistant that mixes Alexa and an AI chat: say **"Hey Balagee"** once, t
 - `src/core.js` — engine: wake word, session state machine, intent parser, action builder (no browser code, fully tested)
 - `src/app.html` + `build.js` — phone UI; `node build.js` makes `dist/index.html` (single file)
 - `src/pwa/` — app icon, manifest and service worker (makes it installable)
-- `tests/core.test.js` — 135 unit test cases · `tests/e2e.js` — 32-step browser demo test · `tests/fuzz.js` — robustness · `tests/pwa-check.js` — installability
+- `tests/core.test.js` — 160 unit test cases · `tests/e2e.js` — 40-check browser test in Android mode · `tests/e2e-ai.js` — 15 AI checks · `tests/fuzz.js` — robustness · `tests/pwa-check.js` — installability
 - `.github/workflows/deploy.yml` — every push to `main` runs the tests, builds, and publishes to GitHub Pages
 - `TEST-REPORT.md` — results, bugs found, manual phone checklist
 

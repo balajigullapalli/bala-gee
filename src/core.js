@@ -77,13 +77,52 @@
   var WAKE_NAME = '(?:bala\\s?-?\\s?(?:gee|ghee|ji|jee|g|gi|gy|jii)|balaji|balagee|balajee|baalaji|baalagee|valaji|walaji|bala\\s?jay|bala\\s?gee)';
   var WAKE_RE = new RegExp('(?:^|\\b)(?:(?:hey|hi|hay|hello|ok|okay|a)\\s+)?' + WAKE_NAME + '\\b[\\s,.!:]*', 'i');
 
-  /** Returns {woke:boolean, rest:string} — rest is whatever followed the wake word. */
+  // Sound-alike key: Android hears "Balagee" as Bologi, Valaji, Bala G, Baleji, Palaji, Bellagi...
+  // Collapse letters that sound alike so all of those become "balaji".
+  function soundKey(word) {
+    var w = String(word).toLowerCase().replace(/[^a-z]/g, '');
+    w = w.replace(/ph/g, 'f').replace(/ee|ea|ie|ey|ii/g, 'i').replace(/y$/, 'i').replace(/h/g, '')
+         .replace(/[pvw]/g, 'b').replace(/[gz]/g, 'j').replace(/[ckq]/g, 'k')
+         .replace(/oo|aa|[ou]/g, 'a').replace(/e/g, 'i');
+    return w.replace(/(.)\1+/g, '$1');
+  }
+  function editDistance(a, b) {
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) { d[i] = [i]; }
+    for (j = 1; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  var WAKE_KEY = 'balaji';
+  var CALL_WORDS = /^(?:hey|hi|hay|he|hello|ok|okay|a|o|oh|ay|hai)$/;
+
+  /** Returns {woke:boolean, rest:string, heardAs?:string} — rest is whatever followed the wake word. */
   function detectWake(transcript) {
     var t = normalize(transcript);
     var m = t.match(WAKE_RE);
-    if (!m) return { woke: false, rest: '' };
-    var rest = t.slice(m.index + m[0].length).trim();
-    return { woke: true, rest: rest };
+    if (m) return { woke: true, rest: t.slice(m.index + m[0].length).trim() };
+    // Fuzzy pass: look at 1-3 word windows near the start of the sentence.
+    var tokens = t.replace(/[.,!?:]/g, ' ').split(' ').filter(Boolean);
+    // Android often drops the last syllable: "Hey Bala" at the very start counts.
+    if (tokens.length >= 2 && CALL_WORDS.test(tokens[0]) && /^(?:bala|baala|balla)$/.test(tokens[1])) {
+      return { woke: true, rest: tokens.slice(2).join(' '), heardAs: tokens[1] };
+    }
+    for (var i = 0; i < Math.min(tokens.length, 4); i++) {
+      for (var n = 1; n <= 3 && i + n <= tokens.length; n++) {
+        var win = tokens.slice(i, i + n);
+        if (win.some(function (x) { return /\d/.test(x); })) continue;
+        var key = soundKey(win.join(''));
+        if (key.length < 4) continue;
+        var dist = editDistance(key, WAKE_KEY);
+        var called = i > 0 && CALL_WORDS.test(tokens[i - 1]);
+        // exact sound match anywhere at the start; one-letter-off only after "hey/hi/ok"
+        if (dist === 0 || (dist === 1 && called && key[0] === 'b')) {
+          return { woke: true, rest: tokens.slice(i + n).join(' '), heardAs: win.join(' ') };
+        }
+      }
+    }
+    return { woke: false, rest: '' };
   }
 
   // Phrases that end an active session.
@@ -546,6 +585,7 @@
     normalize: normalize,
     wordsToDigits: wordsToDigits,
     detectWake: detectWake,
+    soundKey: soundKey,
     isStopCommand: isStopCommand,
     parseIntent: parseIntent,
     parseClock: parseClock,
