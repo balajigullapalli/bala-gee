@@ -31,10 +31,16 @@ check("EMU-14 AI without key explains how to add one", "need an API key" in log)
 check("EMU-15 stop session ends it", "stop" in intents)
 check("EMU-16 after stop, commands ignored again", intents.count("date") == 1, str(intents))
 check("EMU-17 still running in background after pressing Home", "isForeground=true" in svc_home)
-wav = re.findall(r'WAVTEST heard="([^"]*)" wake=(\{.*\})', log)
-print("INFO real-audio recognition:", wav)
-check("EMU-18 real audio processed by offline model", len(wav) >= 1, "no WAVTEST line")
-check("EMU-19 real audio \"Hey Balaji\" detected as wake word", any('"woke":true' in w[1] for w in wav), str(wav))
+wav = re.findall(r'WAVTEST file=(\S+) mode=(\S+) heard="([^"]*)" wake=(\{.*\})', log)
+for w in wav: print("INFO audio", w[0], w[1], "->", repr(w[2]), "woke" if '"woke":true' in w[3] else "no wake")
+gram = re.search(r"WAKE GRAMMAR (.*)", log)
+print("INFO", gram.group(0) if gram else "no grammar line")
+check("EMU-18 real audio processed by offline model", len(wav) >= 2, "no WAVTEST lines")
+woke = [w for w in wav if w[1] == "wake" and w[0].startswith("hey") and '"woke":true' in w[3]]
+check("EMU-19 real audio \"Hey Balaji\" wakes it (wake-phrase mode)", len(woke) >= 1, str(wav))
+false_wake = [w for w in wav if w[0] == "other.wav" and w[1] == "wake" and '"woke":true' in w[3]]
+check("EMU-20 ordinary speech does NOT wake it", any(w[0] == "other.wav" for w in wav) and not false_wake, str(wav))
+check("EMU-21 wake grammar built from the model's vocabulary", gram is not None and "usable names=[]" not in gram.group(0), gram.group(0) if gram else "")
 
 print(f"\n{sum(results)}/{len(results)} emulator checks passed")
-sys.exit(0 if all(results[:18]) else 1)  # EMU-19 depends on synthetic voice quality: reported, not blocking
+sys.exit(0 if all(results) else 1)

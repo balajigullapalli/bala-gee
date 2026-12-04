@@ -38,7 +38,7 @@ sleep 2
 adb exec-out screencap -p > emu/screen-app.png
 
 # 2) real audio through the offline speech model
-for w in hey.wav hey2.wav; do
+for w in hey.wav hey2.wav other.wav; do
   [ -f $w ] || { echo "no $w (audio tools unavailable)"; continue; }
   adb push $w /data/local/tmp/$w >/dev/null
   adb shell chmod 644 /data/local/tmp/$w

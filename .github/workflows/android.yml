@@ -103,6 +103,8 @@ jobs:
           espeak-ng -v en-us -s 140 -w raw2.wav "Hey Balaji, what time is it?"
           sox raw.wav -r 16000 -c 1 -b 16 -e signed-integer hey.wav
           sox raw2.wav -r 16000 -c 1 -b 16 -e signed-integer hey2.wav
+          espeak-ng -v en-us -s 140 -w raw3.wav "What is the weather like today?"
+          sox raw3.wav -r 16000 -c 1 -b 16 -e signed-integer other.wav
           ls -la hey*.wav
       - name: Run app on Android emulator
         uses: reactivecircus/android-emulator-runner@v2

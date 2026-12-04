@@ -75,6 +75,8 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
     @Volatile private var engine: Engine? = null
     private var model: Model? = null
     private var speech: SpeechService? = null
+    private var mode = ""          // "wake" (only listens for the wake phrase) or "free" (any words, during a session)
+    private var wakeGrammar = "[]"
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speaking = false
@@ -143,6 +145,7 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         StorageService.unpack(this, "model-en-in", "model",
             { m ->
                 model = m
+                wakeGrammar = buildWakeGrammar()
                 Log.i(TAG, "MODEL READY")
                 addLog("✅ Speech model ready (works offline)")
                 startListening()
@@ -176,10 +179,12 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
             return
         }
         try {
-            val rec = Recognizer(model, 16000f)
+            val active = engine?.state() == "active"
+            mode = if (active) "free" else "wake"
+            val rec = if (active) Recognizer(model, 16000f) else Recognizer(model, 16000f, wakeGrammar)
             speech = SpeechService(rec, 16000f).also { it.startListening(this) }
             if (speaking) speech?.setPause(true)
-            Log.i(TAG, "LISTENING")
+            Log.i(TAG, "LISTENING mode=$mode")
             updateStatus()
         } catch (e: Exception) {
             Log.e(TAG, "MIC FAILED", e)
@@ -188,6 +193,39 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
             speech = null
             main.postDelayed({ startListening() }, 5000)
         }
+    }
+
+    /**
+     * While asleep, the recogniser may only output the wake phrase (or "[unk]" for anything else).
+     * Free recognition turns "Balaji" into ordinary words ("yeah", "body"...), so this is what makes waking reliable.
+     * Only words the model actually knows can be used, so we check its vocabulary first.
+     */
+    private fun buildWakeGrammar(): String {
+        val vocab = loadVocabulary()
+        fun known(w: String) = vocab == null || w in vocab
+        val names = listOf("balaji", "balagee", "bala ji", "bala gee", "bala g", "bala", "valaji", "baalaji")
+            .filter { n -> n.split(" ").all { known(it) } }
+        val calls = listOf("hey", "hi", "ok", "okay").filter { known(it) }
+        val phrases = LinkedHashSet<String>()
+        for (n in names) { for (c in calls) phrases.add("$c $n"); phrases.add(n) }
+        phrases.add("[unk]")
+        val json = org.json.JSONArray(phrases.toList()).toString()
+        val note = if (vocab == null) "vocabulary not found, using all" else "${vocab.size} words; usable names=$names"
+        Log.i(TAG, "WAKE GRAMMAR $json ($note)")
+        addLog("👂 Wake phrases: " + names.joinToString(", ").ifEmpty { "none found!" })
+        return json
+    }
+
+    private fun loadVocabulary(): Set<String>? {
+        val root = File(getExternalFilesDir(null), "model")
+        val f = root.walkTopDown().firstOrNull { it.name == "words.txt" } ?: return null
+        return try { f.useLines { lines -> lines.map { it.substringBefore(' ') }.toHashSet() } } catch (e: Exception) { null }
+    }
+
+    /** Switch between wake-phrase listening (asleep) and free listening (in a session). */
+    private fun ensureMode() {
+        val want = if (engine?.state() == "active") "free" else "wake"
+        if (speech != null && want != mode) { Log.i(TAG, "MODE $mode -> $want"); restartListening(50) }
     }
 
     private fun restartListening(delayMs: Long) {
@@ -243,6 +281,7 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         }
         val intentName = r.optString("intent")
         Log.i(TAG, "RESULT event=$event intent=$intentName reply=${r.opt("reply")}")
+        main.post { ensureMode() }
         addLog((if (typed) "⌨️ " else "🗣 ") + text)
         updateStatus()
 
@@ -385,20 +424,19 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
             var waited = 0
             while (model == null && waited < 60000) { Thread.sleep(500); waited += 500 }
             val m = model ?: run { Log.i(TAG, "WAVTEST no model"); return@execute }
-            try {
-                val rec = Recognizer(m, 16000f)
-                val f = if (path.startsWith("/")) File(path) else File(filesDir, path)
-                FileInputStream(f).use { ins ->
-                    ins.skip(44)
-                    val buf = ByteArray(4096)
-                    while (true) { val n = ins.read(buf); if (n <= 0) break; rec.acceptWaveForm(buf, n) }
-                }
-                val text = JSONObject(rec.finalResult).optString("text")
-                val wake = engine?.detectWake(text)
-                Log.i(TAG, "WAVTEST heard=\"$text\" wake=$wake")
-                rec.close()
-            } catch (e: Exception) {
-                Log.e(TAG, "WAVTEST failed", e)
+            val f = if (path.startsWith("/")) File(path) else File(filesDir, path)
+            for ((label, rec) in listOf("wake" to Recognizer(m, 16000f, wakeGrammar), "free" to Recognizer(m, 16000f))) {
+                try {
+                    FileInputStream(f).use { ins ->
+                        ins.skip(44)
+                        val buf = ByteArray(4096)
+                        while (true) { val n = ins.read(buf); if (n <= 0) break; rec.acceptWaveForm(buf, n) }
+                    }
+                    val text = JSONObject(rec.finalResult).optString("text")
+                    Log.i(TAG, "WAVTEST file=${f.name} mode=$label heard=\"$text\" wake=${engine?.detectWake(text)}")
+                } catch (e: Exception) {
+                    Log.e(TAG, "WAVTEST failed", e)
+                } finally { rec.close() }
             }
         }
     }
