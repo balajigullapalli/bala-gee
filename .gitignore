@@ -1,0 +1,4 @@
+node_modules/
+dist/
+shots/
+e2e-results.json

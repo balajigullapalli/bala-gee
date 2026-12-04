@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Bala-Gee</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141821; --panel2: #1b2030; --line: #262c3d;
+    --text: #eef1f7; --muted: #8d95aa; --accent: #ffb547; --accent2: #ff7a45;
+    --ok: #4ade80; --blue: #6aa8ff; --danger: #ff6b6b;
+    --r: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { max-width: 520px; margin: 0 auto; height: 100%; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+  .logo { font-weight: 800; font-size: 22px; letter-spacing: -.02em; }
+  .logo span { color: var(--accent); }
+  .pron { color: var(--muted); font-size: 12px; margin-top: -2px; }
+  .pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 99px;
+    background: var(--panel2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+  .pill.listening { color: var(--blue); border-color: #2c4470; }
+  .pill.active { color: var(--ok); border-color: #255c3b; }
+  .pill.thinking, .pill.speaking { color: var(--accent); border-color: #6a4c1c; }
+  .iconbtn { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 6px; cursor: pointer; }
+
+  .stage { display: flex; flex-direction: column; align-items: center; padding: 8px 16px 4px; }
+  .orb { width: 150px; height: 150px; border-radius: 50%; border: 0; cursor: pointer; position: relative;
+    background: radial-gradient(circle at 35% 30%, #3a4155, #171b26 70%);
+    box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0,0,0,.5); transition: transform .2s; color: var(--text); }
+  .orb:active { transform: scale(.97); }
+  .orb .inner { position: absolute; inset: 22px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; font-size: 14px; text-align: center; padding: 10px; }
+  .orb.listening { background: radial-gradient(circle at 35% 30%, #2f4f86, #121a2c 70%); }
+  .orb.active { background: radial-gradient(circle at 35% 30%, var(--accent), var(--accent2) 60%, #6a2a12);
+    animation: pulse 1.8s ease-in-out infinite; color: #1a0f00; }
+  .orb.thinking { animation: spin 1.2s linear infinite; }
+  .orb.speaking { animation: pulse .6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,181,71,.45), 0 10px 40px rgba(0,0,0,.5);} 50% { box-shadow: 0 0 0 18px rgba(255,181,71,0), 0 10px 40px rgba(0,0,0,.5);} }
+  @keyframes spin { to { filter: hue-rotate(360deg); } }
+  .live { min-height: 24px; margin-top: 12px; color: var(--muted); font-size: 15px; text-align: center; font-style: italic; }
+  .hint { color: var(--muted); font-size: 13px; text-align: center; margin-top: 2px; }
+  .hint b { color: var(--text); }
+
+  .log { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 86%; padding: 9px 13px; border-radius: var(--r); font-size: 15px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.you { align-self: flex-end; background: #24304a; border-bottom-right-radius: 6px; }
+  .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+  .msg.sys { align-self: center; background: none; color: var(--muted); font-size: 12px; padding: 2px; }
+  .msg .tag { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 2px; }
+  .action { align-self: flex-start; display: flex; gap: 8px; align-items: center; background: #1e2638; border: 1px solid #33405e;
+    color: var(--text); border-radius: 14px; padding: 10px 14px; font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; }
+  .action:hover { border-color: var(--blue); }
+
+  form.composer { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .composer input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 99px; padding: 12px 16px; font-size: 16px; outline: none; }
+  .composer input:focus { border-color: var(--accent); }
+  .composer button { background: var(--accent); color: #1a0f00; border: 0; border-radius: 99px; padding: 0 18px; font-weight: 700; cursor: pointer; }
+
+  dialog { width: min(520px, 100%); max-height: 90vh; margin: auto auto 0; border: 0; border-radius: 22px 22px 0 0; padding: 0; background: var(--panel); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .sheet { padding: 18px 18px 26px; }
+  .sheet h2 { margin: 0 0 4px; font-size: 18px; }
+  .sheet h3 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .sheet p.small { color: var(--muted); font-size: 13px; margin: 4px 0; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; }
+  #contacts .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+  #contacts .row button { grid-row: 1 / span 2; grid-column: 3; }
+  .row input, .sheet input[type=text], .sheet input[type=password], .sheet input[type=number], .sheet select {
+    flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 9px 10px; font-size: 14px; }
+  .row button, .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+  .btn.primary { background: var(--accent); color: #1a0f00; border: 0; font-weight: 700; }
+  label.toggle { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 6px 11px; font-size: 13px; color: var(--text); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <div class="logo">Bala<span>-Gee</span></div>
+      <div class="pron">pronounced "Balaji"</div>
+    </div>
+    <div class="pill" id="pill">Off</div>
+    <button class="iconbtn" id="installBtn" hidden title="Install on this phone" style="font-size:13px;font-weight:700;color:var(--accent);border:1px solid #6a4c1c;border-radius:99px;padding:5px 10px">Install</button>
+    <button class="iconbtn" id="openSettings" aria-label="Settings" title="Settings">⚙</button>
+  </header>
+
+  <div class="stage">
+    <button class="orb" id="orb" aria-label="Start or stop Bala-Gee"><div class="inner" id="orbText">Tap to start</div></button>
+    <div class="live" id="live"></div>
+    <div class="hint" id="hint">Tap the orb, then say <b>"Hey Balagee"</b>. Say <b>"stop session"</b> when done.</div>
+  </div>
+
+  <div class="log" id="log" aria-live="polite"></div>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <input id="typed" placeholder='Type, e.g. "Hey Balagee what time is it"' aria-label="Type a command">
+    <button type="submit">Send</button>
+  </form>
+</div>
+
+<dialog id="settings">
+  <div class="sheet">
+    <h2>Settings</h2>
+    <p class="small">Saved on this phone only.</p>
+
+    <h3>Try saying</h3>
+    <div class="chips" id="examples"></div>
+
+    <h3>Contacts</h3>
+    <p class="small">Bala-Gee calls, texts and emails these. Aliases: other names you use, like "amma".</p>
+    <div id="contacts"></div>
+    <button class="btn" id="addContact" type="button">+ Add contact</button>
+
+    <h3>Behaviour</h3>
+    <label class="toggle">Speak replies out loud <input type="checkbox" id="optVoice"></label>
+    <label class="toggle">Open apps automatically (if the phone allows) <input type="checkbox" id="optAuto"></label>
+    <label class="toggle">Sleep after silence (minutes, 0 = never)
+      <input type="number" id="optIdle" min="0" max="120" style="max-width:80px"></label>
+    <label class="toggle">Speech language
+      <select id="optLang" style="max-width:150px">
+        <option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option>
+      </select></label>
+
+    <h3>AI brain</h3>
+    <p class="small" id="aiStatus">Checking…</p>
+    <label class="toggle" style="gap:8px">Anthropic API key (only if opened outside Claude)
+      <input type="password" id="optKey" placeholder="sk-ant-…" style="max-width:170px"></label>
+
+    <div style="display:flex; gap:8px; margin-top:18px">
+      <button class="btn primary" id="saveSettings" type="button">Save</button>
+      <button class="btn" id="closeSettings" type="button">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+/*__CORE__*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var B = window.BalaGee;
+  var embedded = window.top !== window;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------------------------------------------------------------- storage
+  function load(key, dflt) { try { var v = localStorage.getItem('balagee.' + key); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; } }
+  function save(key, v) { try { localStorage.setItem('balagee.' + key, JSON.stringify(v)); } catch (e) {} }
+
+  var DEFAULT_CONTACTS = [
+    { name: 'Mom', phone: '+91 90000 00001', email: '', aliases: ['amma', 'mother'] },
+    { name: 'Dad', phone: '+91 90000 00002', email: '', aliases: ['nanna', 'father'] }
+  ];
+  var settings = Object.assign({ voice: true, auto: true, idleMin: 0, lang: 'en-IN', key: '' }, load('settings', {}));
+  var contacts = load('contacts', DEFAULT_CONTACTS);
+
+  var session = new B.Session({ contacts: contacts, idleTimeoutMs: settings.idleMin * 60000 });
+
+  // --------------------------------------------------------------- UI state
+  var running = false;     // user switched the listener on
+  var busy = false;        // thinking or speaking
+  function setUi(mode) {
+    // mode: off | listening | active | thinking | speaking
+    var pill = $('pill'), orb = $('orb');
+    pill.className = 'pill ' + mode; orb.className = 'orb ' + mode;
+    var text = { off: 'Off', listening: 'Waiting for "Hey Balagee"', active: 'Session active', thinking: 'Thinking…', speaking: 'Speaking…' }[mode];
+    pill.textContent = text;
+    $('orbText').textContent = { off: 'Tap to start', listening: 'Say "Hey Balagee"', active: 'Listening…', thinking: '…', speaking: '♪' }[mode];
+  }
+  function refreshUi() {
+    if (busy) return;
+    if (!running && session.state === 'sleeping') setUi('off');
+    else setUi(session.state === 'active' ? 'active' : 'listening');
+  }
+
+  function addMsg(who, text, tag) {
+    var d = document.createElement('div');
+    d.className = 'msg ' + who;
+    if (tag) { var t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; d.appendChild(t); }
+    d.appendChild(document.createTextNode(text));
+    $('log').appendChild(d); $('log').scrollTop = 1e9;
+    return d;
+  }
+  var ICON = { call: '📞', sms: '💬', whatsapp: '🟢', email: '✉️', alarm: '⏰', timer: '⏱', open_app: '📱', open_url: '🔗' };
+  function addAction(a) {
+    var el = document.createElement('a');
+    el.className = 'action'; el.href = a.url; el.target = '_blank'; el.rel = 'noopener';
+    el.textContent = (ICON[a.type] || '▶') + '  ' + a.label;
+    el.dataset.type = a.type;
+    $('log').appendChild(el); $('log').scrollTop = 1e9;
+    return el;
+  }
+
+  // --------------------------------------------------------- text-to-speech
+  var ttsCap = null;
+  function pickVoice() {
+    try {
+      var vs = speechSynthesis.getVoices();
+      return vs.find(function (v) { return v.lang === settings.lang; }) || vs.find(function (v) { return /^en/.test(v.lang); }) || null;
+    } catch (e) { return null; }
+  }
+  function speak(text) {
+    if (!settings.voice || !text) return Promise.resolve();
+    lastSpoken = { text: text, at: Date.now() };
+    busy = true; setUi('speaking'); pauseEars();
+    var done = function () { busy = false; refreshUi(); resumeEars(); };
+    return new Promise(function (resolve) {
+      var called = false;
+      var finish = function () { if (called) return; called = true; done(); resolve(); };
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        try {
+          speechSynthesis.cancel();
+          var u = new SpeechSynthesisUtterance(text);
+          var v = pickVoice(); if (v) u.voice = v;
+          u.lang = settings.lang; u.rate = 1.03;
+          u.onend = finish; u.onerror = finish;
+          speechSynthesis.speak(u);
+          setTimeout(finish, Math.min(20000, 1500 + text.length * 90)); // safety net
+          return;
+        } catch (e) { /* fall through */ }
+      }
+      if (ttsCap) { ttsCap.speak(text).catch(function () {}).then(finish); return; }
+      finish();
+    }).then(function () {});
+  }
+
+  // ------------------------------------------------------------ the ears
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, dictation = null, earsPaused = false, restartTimer = null, failures = 0;
+  var engine = 'none';
+
+  function startNative() {
+    rec = new SR();
+    rec.lang = settings.lang; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onresult = function (ev) {
+      var interim = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (r.isFinal) { $('live').textContent = ''; handle(r[0].transcript, 'voice'); }
+        else interim += r[0].transcript;
+      }
+      if (interim) $('live').textContent = interim;
+    };
+    rec.onerror = function (ev) {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        rec = null;
+        addMsg('sys', 'Microphone blocked here. Trying Claude dictation…');
+        startDictation();
+      }
+    };
+    rec.onend = function () {
+      if (!running || earsPaused || engine !== 'native') return;
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(function () { try { rec && rec.start(); failures = 0; } catch (e) { if (++failures > 5) stopAll('Microphone stopped.'); } }, 250);
+    };
+    rec.start();
+    engine = 'native';
+  }
+
+  var dictationWired = false;
+  function startDictation() {
+    if (!dictation) { addMsg('sys', 'Voice input is not available in this browser. You can still type below.'); stopAll(); return; }
+    engine = 'dictation';
+    if (!dictationWired) {
+      dictationWired = true;
+      dictation.onPartial(function (e) { $('live').textContent = e.text; });
+      dictation.onFinal(function (e) { $('live').textContent = ''; handle(e.text, 'voice'); });
+      dictation.onState(function (e) {
+        if (e.state !== 'idle' || !running || engine !== 'dictation') return;
+        if (e.reason === 'viewer_stopped') { stopAll('Stopped listening.'); return; }
+        dictation.start().catch(function () { addMsg('sys', 'Microphone paused by the browser — tap the orb to keep listening.'); stopAll(); });
+      });
+    }
+    dictation.start().catch(function (err) {
+      addMsg('sys', err && err.code === 'not_granted' ? 'Microphone permission was declined. You can type instead.' : 'Could not start the microphone. Tap the orb to retry.');
+      stopAll();
+    });
+  }
+
+  function pauseEars() {
+    earsPaused = true;
+    try { if (engine === 'native' && rec) rec.abort(); } catch (e) {}
+  }
+  function resumeEars() {
+    earsPaused = false;
+    if (!running) return;
+    if (engine === 'native' && rec) { try { rec.start(); } catch (e) {} }
+  }
+
+  function startAll() {
+    running = true; failures = 0; holdScreen(true);
+    try { if (window.speechSynthesis) speechSynthesis.getVoices(); } catch (e) {}
+    // Inside Claude, use Claude's dictation (allowed in the embedded page); in a normal browser tab, use the phone's recogniser.
+    if (dictation && window.top !== window) startDictation();
+    else if (SR) { try { startNative(); } catch (e) { startDictation(); } }
+    else startDictation();
+    refreshUi();
+    if (running) addMsg('sys', 'Listening for "Hey Balagee"…');
+  }
+  function stopAll(why) {
+    running = false; engine = 'none'; holdScreen(false);
+    try { rec && rec.abort(); } catch (e) {}
+    try { dictation && dictation.stop(); } catch (e) {}
+    rec = null; $('live').textContent = '';
+    if (why) addMsg('sys', why);
+    refreshUi();
+  }
+
+  // ------------------------------------------------------------- AI brain
+  var sample = null;
+  function aiStatusText() {
+    if (sample) return 'Connected to Claude. Questions that are not phone commands go to the AI.';
+    if (settings.key) return 'Using your Anthropic API key from this phone.';
+    return 'Not connected. Open this inside Claude, or add an API key, for AI answers.';
+  }
+  function askAi(history) {
+    var msgs = history.map(function (m, i) {
+      return { role: m.role, content: i === 0 ? B.SYSTEM_PROMPT + '\n\nUser said: ' + m.content : m.content };
+    });
+    if (sample) {
+      return sample(msgs, { modelTier: 'quick', cache: false }).then(function (r) { return r.text; });
+    }
+    if (settings.key) {
+      return fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': settings.key, 'anthropic-version': '2023-06-01',
+                   'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 300, system: B.SYSTEM_PROMPT, messages: history })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) throw new Error(j.error.message);
+        return j.content.map(function (c) { return c.text || ''; }).join('').trim();
+      });
+    }
+    return Promise.reject(new Error('no-ai'));
+  }
+
+  // --------------------------------------------------------- in-app clock
+  var timers = [];
+  function scheduleLocal(r) {
+    if (r.intent === 'timer' && r.data) {
+      var id = setTimeout(function () { ring('Your ' + B.formatDuration(r.data.seconds) + ' timer is done.'); }, r.data.seconds * 1000);
+      timers.push(id);
+    }
+    if (r.intent === 'alarm' && r.data) {
+      var now = new Date(), at = new Date(now);
+      at.setHours(r.data.hour, r.data.minute, 0, 0);
+      if (at <= now) at.setDate(at.getDate() + 1);
+      if (at - now < 2147483647) timers.push(setTimeout(function () { ring('Alarm! It is ' + B.formatTime(new Date()) + '.'); }, at - now));
+    }
+  }
+  function ring(text) {
+    addMsg('bot', '🔔 ' + text, 'Bala-Gee');
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+    speak(text);
+  }
+
+  // --------------------------------------------------------- the brain loop
+  var opener = function (url) {
+    // Phones only let a page open the dialer/apps from a tap; try, and keep the button as the fallback.
+    if (/^(tel|sms|mailto):/.test(url)) { window.location.href = url; return true; }
+    return !!window.open(url, '_blank');
+  };
+  function runAction(a) {
+    var el = addAction(a);
+    if (!settings.auto || (embedded && !window.__balageeTest)) return; // inside Claude: the page may not open apps itself — tap the button
+    try { if (!opener(a.url)) el.classList.add('needs-tap'); } catch (e) { el.classList.add('needs-tap'); }
+  }
+
+  var lastHeard = { text: '', at: 0 };
+  var lastSpoken = { text: '', at: 0 };
+  function isEcho(text) {
+    if (Date.now() - lastSpoken.at > 8000 || !lastSpoken.text) return false;
+    var a = B.normalize(text), b = B.normalize(lastSpoken.text);
+    return a.length > 6 && (b.indexOf(a) !== -1 || a.indexOf(b) !== -1);
+  }
+  function handle(text, source) {
+    text = String(text || '').trim();
+    if (!text) return;
+    var nowMs = Date.now();
+    if (text === lastHeard.text && nowMs - lastHeard.at < 1500) return; // recogniser double-fire
+    if (source === 'voice' && isEcho(text)) return;                      // heard our own voice
+    lastHeard = { text: text, at: nowMs };
+
+    var r = session.hear(text, new Date());
+    if (r.timeout) { addMsg('sys', r.timeout.reply); }
+    if (r.event === 'ignored') {
+      if (source === 'typed') addMsg('sys', 'Sleeping — start with "Hey Balagee".');
+      refreshUi();
+      return;
+    }
+    addMsg('you', text, source === 'typed' ? 'You (typed)' : 'You');
+    if (r.event === 'wake') addMsg('sys', 'Session started — talk freely, no wake word needed.');
+    if (r.event === 'stop') addMsg('sys', 'Session ended.');
+
+    if (r.ai) {
+      busy = true; setUi('thinking'); pauseEars();
+      askAi(session.history).then(function (answer) {
+        session.addAiReply(answer);
+        busy = false; addMsg('bot', answer, 'Bala-Gee · AI'); speak(answer);
+      }).catch(function (err) {
+        busy = false;
+        var msg = err && err.message === 'no-ai'
+          ? "I can't reach my AI brain here. Open me inside Claude, or add an API key in settings."
+          : 'Sorry, the AI did not answer. ' + (err && err.code === 'rate_limited' ? 'Too many questions — wait a moment.' : 'Please try again.');
+        addMsg('bot', msg, 'Bala-Gee'); refreshUi(); resumeEars(); speak(msg);
+      });
+      return;
+    }
+    if (r.reply) addMsg('bot', r.reply, 'Bala-Gee');
+    if (r.action) { scheduleLocal(r); runAction(r.action); }
+    refreshUi();
+    speak(r.reply);
+  }
+
+  // ------------------------------------------- keep screen on while listening
+  var wakeLock = null;
+  function holdScreen(on) {
+    try {
+      if (on && navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; l.addEventListener('release', function () { wakeLock = null; }); }).catch(function () {});
+      if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && running) { holdScreen(true); if (engine === 'native' && rec && !earsPaused) { try { rec.start(); } catch (e) {} } }
+  });
+
+  // ------------------------------------------------------- install as an app
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+  window.addEventListener('appinstalled', function () { $('installBtn').hidden = true; addMsg('sys', 'Installed! Open Bala-Gee from your home screen.'); });
+  $('installBtn').onclick = function () { if (installEvt) { installEvt.prompt(); installEvt = null; $('installBtn').hidden = true; } };
+  if (!embedded && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+
+  // --------------------------------------------------------------- wiring
+  $('orb').addEventListener('click', function () {
+    if (running) { stopAll('Stopped listening.'); session.state = 'sleeping'; refreshUi(); }
+    else startAll();
+  });
+  $('composer').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('typed').value; $('typed').value = '';
+    handle(v, 'typed');
+  });
+
+  var EXAMPLES = ['Hey Balagee', 'what time is it', 'what day is today', 'set an alarm for 6:30 am', 'set a timer for 5 minutes',
+    'call mom', 'whatsapp dad saying on my way', 'send an email to someone at gmail dot com saying hello', 'open youtube',
+    'play lofi music', 'navigate to the airport', 'tell me a fun fact', 'stop session'];
+  EXAMPLES.forEach(function (ex) {
+    var c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.textContent = ex;
+    c.onclick = function () { $('settings').close(); handle(ex, 'typed'); };
+    $('examples').appendChild(c);
+  });
+
+  function renderContacts() {
+    var box = $('contacts'); box.textContent = '';
+    contacts.forEach(function (c, i) {
+      var row = document.createElement('div'); row.className = 'row';
+      [['name', 'Name'], ['phone', 'Phone'], ['email', 'Email'], ['aliases', 'Aliases']].forEach(function (f) {
+        var inp = document.createElement('input'); inp.placeholder = f[1]; inp.dataset.f = f[0]; inp.dataset.i = i;
+        inp.value = f[0] === 'aliases' ? (c.aliases || []).join(', ') : (c[f[0]] || '');
+        row.appendChild(inp);
+      });
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '✕';
+      del.onclick = function () { readContacts(); contacts.splice(i, 1); renderContacts(); };
+      row.appendChild(del); box.appendChild(row);
+    });
+  }
+  function readContacts() {
+    document.querySelectorAll('#contacts input').forEach(function (inp) {
+      var c = contacts[+inp.dataset.i]; if (!c) return;
+      c[inp.dataset.f] = inp.dataset.f === 'aliases' ? inp.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : inp.value.trim();
+    });
+  }
+  $('addContact').onclick = function () { readContacts(); contacts.push({ name: '', phone: '', email: '', aliases: [] }); renderContacts(); };
+  $('openSettings').onclick = function () {
+    renderContacts();
+    $('optVoice').checked = settings.voice; $('optAuto').checked = settings.auto;
+    $('optIdle').value = settings.idleMin; $('optLang').value = settings.lang; $('optKey').value = settings.key;
+    $('aiStatus').textContent = aiStatusText();
+    $('settings').showModal();
+  };
+  $('closeSettings').onclick = function () { $('settings').close(); };
+  $('saveSettings').onclick = function () {
+    readContacts();
+    contacts = contacts.filter(function (c) { return c.name; });
+    settings.voice = $('optVoice').checked; settings.auto = $('optAuto').checked;
+    settings.idleMin = Math.max(0, +$('optIdle').value || 0); settings.lang = $('optLang').value; settings.key = $('optKey').value.trim();
+    save('contacts', contacts); save('settings', settings);
+    session.contacts = contacts; session.idleTimeoutMs = settings.idleMin * 60000;
+    if (rec) rec.lang = settings.lang;
+    $('settings').close(); addMsg('sys', 'Settings saved.');
+  };
+
+  // Light up Claude-provided extras when available (null outside Claude).
+  if (window.claude && window.claude.use) {
+    window.claude.use('sample').then(function (s) { sample = s; }).catch(function () {});
+    window.claude.use('dictation').then(function (d) { dictation = d; }).catch(function () {});
+    window.claude.use('tts').then(function (t) { ttsCap = t; }).catch(function () {});
+  }
+  setInterval(function () { var t = session.tick(Date.now()); if (t) { addMsg('sys', t.reply); refreshUi(); speak(t.reply); } }, 5000);
+
+  refreshUi();
+  if (embedded) addMsg('sys', 'Demo mode inside Claude: tap the buttons under replies to call, text or open apps. For fully hands-free use, open the standalone file in Chrome on your phone.');
+  addMsg('bot', 'Hi, I\'m Bala-Gee. Tap the orb and say "Hey Balagee" — then just keep talking. Say "stop session" when you\'re done. Add your contacts in ⚙ settings.', 'Bala-Gee');
+
+  // test hook
+  window.__balagee = { session: session, handle: handle, get running() { return running; }, settings: settings,
+                       setOpener: function (f) { opener = f; } };
+})();
+</script>
+</body>
+</html>
