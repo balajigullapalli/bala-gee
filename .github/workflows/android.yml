@@ -1,0 +1,131 @@
+name: Android app — build, test, release
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'src/core.js', '.github/workflows/android.yml', '.github/scripts/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MODEL: vosk-model-small-en-in-0.4
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+
+      - name: Brain tests (core.js)
+        run: node --test tests/core.test.js && node tests/fuzz.js
+
+      - name: Speech model cache
+        uses: actions/cache@v4
+        with: { path: model-cache, key: '${{ env.MODEL }}' }
+      - name: Bundle brain + offline speech model into the app
+        run: |
+          set -e
+          A=android/app/src/main/assets
+          mkdir -p $A model-cache
+          cp src/core.js $A/core.js
+          if [ ! -d model-cache/$MODEL ]; then
+            curl -fsSL -o model.zip https://alphacephei.com/vosk/models/$MODEL.zip
+            unzip -q model.zip -d model-cache
+          fi
+          rm -rf $A/model-en-in && cp -r model-cache/$MODEL $A/model-en-in
+          echo "$MODEL-v1" > $A/model-en-in/uuid
+          du -sh $A/model-en-in
+
+      - name: Signing key (kept between builds so updates install over the old app)
+        uses: actions/cache@v4
+        with: { path: android/keystore, key: balagee-keystore-v1 }
+      - name: Create signing key if missing
+        run: |
+          mkdir -p android/keystore
+          if [ ! -f android/keystore/balagee.jks ]; then
+            keytool -genkeypair -v -keystore android/keystore/balagee.jks -alias balagee -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass "$KS" -keypass "$KS" -dname "CN=Bala-Gee"
+          fi
+        env: { KS: balagee-ci-key }
+
+      - name: Build APKs and run Android unit tests
+        working-directory: android
+        env:
+          BALAGEE_KS_PASS: balagee-ci-key
+          BALAGEE_KEYSTORE: ${{ github.workspace }}/android/keystore/balagee.jks
+        run: |
+          set -o pipefail
+          gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee ../build.log
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/bala-gee.apk 2>/dev/null || true
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/bala-gee-debug.apk 2>/dev/null || true
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with: { name: apks, path: out/ }
+      - name: Publish build log to branch ci-build
+        if: always()
+        run: bash .github/scripts/publish-logs.sh ci-build build.log android/app/build/test-results android/app/build/reports/tests
+        env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', JOB_STATUS: '${{ job.status }}' }
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: out }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Make test audio ("hey balaji")
+        run: |
+          sudo apt-get update -qq && (sudo apt-get install -y -qq libttspico-utils || sudo apt-get install -y -qq espeak-ng)
+          if command -v pico2wave >/dev/null; then pico2wave -l en-GB -w raw.wav "Hey Balaji."; pico2wave -l en-GB -w raw2.wav "Hey Balaji, what time is it?";
+          else espeak-ng -w raw.wav "Hey Balaji."; espeak-ng -w raw2.wav "Hey Balaji, what time is it?"; fi
+          ffmpeg -loglevel error -y -i raw.wav -ar 16000 -ac 1 -c:a pcm_s16le hey.wav
+          ffmpeg -loglevel error -y -i raw2.wav -ar 16000 -ac 1 -c:a pcm_s16le hey2.wav
+      - name: Run app on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash .github/scripts/emulator-test.sh
+      - name: Publish emulator results to branch ci-emulator
+        if: always()
+        run: bash .github/scripts/publish-logs.sh ci-emulator emu
+        env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', JOB_STATUS: '${{ job.status }}' }
+
+  release:
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: out }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Bala-Gee Android v1.0.${{ github.run_number }}
+          make_latest: true
+          files: out/bala-gee.apk
+          body: |
+            **Install:** download `bala-gee.apk` on your Android phone and open it (allow "Install unknown apps" for your browser when asked).
+            Built and tested automatically: brain tests, Android unit tests and an emulator run.

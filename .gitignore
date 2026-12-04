@@ -2,3 +2,11 @@ node_modules/
 dist/
 shots/
 e2e-results.json
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore/
+android/app/src/main/assets/core.js
+android/app/src/main/assets/model-en-in/
