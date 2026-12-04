@@ -1,37 +1,41 @@
 package com.balagee.app
 
-import com.sun.net.httpserver.HttpServer
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetSocketAddress
 
 /** Checks each AI provider's request format and error handling against a local fake server. */
 class AiClientTest {
-    private lateinit var server: HttpServer
+    private lateinit var server: MockWebServer
     private val requests = mutableListOf<Triple<String, Map<String, String>, JSONObject>>()
     private var respond: (path: String, body: JSONObject) -> Pair<Int, String> = { _, _ -> 200 to "{}" }
     private val history = """[{"role":"user","content":"who invented the telephone"}]"""
 
     @Before fun start() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { ex ->
-            val body = JSONObject(ex.requestBody.bufferedReader().readText())
-            val headers = ex.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }
-            requests.add(Triple(ex.requestURI.path, headers, body))
-            val (code, text) = respond(ex.requestURI.path, body)
-            val bytes = text.toByteArray()
-            ex.sendResponseHeaders(code, bytes.size.toLong()); ex.responseBody.use { it.write(bytes) }
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = JSONObject(request.body.readUtf8())
+                val headers = request.headers.names().associate { it.lowercase() to (request.getHeader(it) ?: "") }
+                val path = request.requestUrl?.encodedPath ?: ""
+                synchronized(requests) { requests.add(Triple(path, headers, body)) }
+                val (code, text) = respond(path, body)
+                return MockResponse().setResponseCode(code).setBody(text)
+            }
         }
         server.start()
-        val base = "http://127.0.0.1:${server.address.port}"
+        val base = server.url("/").toString().trimEnd('/')
         AiClient.groqBase = base; AiClient.geminiBase = base; AiClient.anthropicBase = base
     }
 
-    @After fun stop() = server.stop(0)
+    @After fun stop() = server.shutdown()
 
     @Test fun detectsProviderFromKey() {
         assertEquals(AiClient.Provider.GROQ, AiClient.providerFor("gsk_abc"))
