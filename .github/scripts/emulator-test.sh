@@ -40,8 +40,11 @@ adb exec-out screencap -p > emu/screen-app.png
 # 2) real audio through the offline speech model
 for w in hey.wav hey2.wav; do
   [ -f $w ] || { echo "no $w (audio tools unavailable)"; continue; }
-  adb push $w /sdcard/Android/data/$PKG/files/$w >/dev/null
-  adb shell am start -n $ACT --es wav /sdcard/Android/data/$PKG/files/$w > /dev/null; sleep 8
+  adb push $w /data/local/tmp/$w >/dev/null
+  adb shell chmod 644 /data/local/tmp/$w
+  adb shell run-as $PKG cp /data/local/tmp/$w files/$w
+  adb shell run-as $PKG ls -la files/ | tee -a emu/wav-files.txt
+  adb shell am start -n $ACT --es wav $w > /dev/null; sleep 10
 done
 
 adb shell input keyevent KEYCODE_HOME; sleep 5

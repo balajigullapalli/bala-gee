@@ -387,7 +387,8 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
             val m = model ?: run { Log.i(TAG, "WAVTEST no model"); return@execute }
             try {
                 val rec = Recognizer(m, 16000f)
-                FileInputStream(File(path)).use { ins ->
+                val f = if (path.startsWith("/")) File(path) else File(filesDir, path)
+                FileInputStream(f).use { ins ->
                     ins.skip(44)
                     val buf = ByteArray(4096)
                     while (true) { val n = ins.read(buf); if (n <= 0) break; rec.acceptWaveForm(buf, n) }
