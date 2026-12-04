@@ -1,0 +1,15 @@
+ACTIVITY MANAGER SERVICES (dumpsys activity services)
+  User 0 active services:
+  * ServiceRecord{1fc9b14 u0 com.balagee.app.debug/com.balagee.app.BalaGeeService}
+    intent={act=com.balagee.START cmp=com.balagee.app.debug/com.balagee.app.BalaGeeService}
+    packageName=com.balagee.app.debug
+    processName=com.balagee.app.debug
+    baseDir=/data/app/~~12cESq-5ChFNJy2iLBg-SQ==/com.balagee.app.debug-_PInIU6E_nf9xJ-jaPWmsw==/base.apk
+    dataDir=/data/user/0/com.balagee.app.debug
+    app=ProcessRecord{8bddff4 3459:com.balagee.app.debug/u0a167}
+    allowWhileInUsePermissionInFgs=true
+    recentCallingPackage=com.balagee.app.debug
+    isForeground=true foregroundId=1 foregroundNoti=Notification(channel=status shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x62 color=0x00000000 actions=1 vis=PRIVATE)
+    createTime=-7s800ms startingBgTimeout=--
+    lastActivity=-7s800ms restartTime=-7s800ms createdFromFg=true
+    startRequested=true delayedStop=false stopIfKilled=false callStart=true lastStartId=1

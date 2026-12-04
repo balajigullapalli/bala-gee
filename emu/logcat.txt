@@ -1,0 +1,42 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+12-04 19:28:08.987  3459  3459 I BalaGee : TTS READY
+12-04 19:28:09.175  3459  3538 I BalaGee : CONTACTS 0
+12-04 19:28:09.176  3459  3538 I BalaGee : ENGINE READY
+12-04 19:28:11.906  3459  3459 I BalaGee : WAKE GRAMMAR none (not trained) — free listening + sound matching
+12-04 19:28:11.906  3459  3459 I BalaGee : MODEL READY
+12-04 19:28:12.013  3459  3459 I BalaGee : LISTENING mode=free
+12-04 19:28:18.927  3459  3459 I BalaGee : RESULT event=wake intent=wake reply=Hi! I'm listening.
+12-04 19:28:18.937  3459  3459 I BalaGee : REPLY: Hi! I'm listening.
+12-04 19:28:22.098  3459  3459 I BalaGee : RESULT event=command intent=time reply=It is 7:28 PM.
+12-04 19:28:22.100  3459  3459 I BalaGee : REPLY: It is 7:28 PM.
+12-04 19:28:25.251  3459  3459 I BalaGee : RESULT event=command intent=date reply=Today is Friday, 4 December 2026.
+12-04 19:28:25.252  3459  3459 I BalaGee : REPLY: Today is Friday, 4 December 2026.
+12-04 19:28:28.430  3459  3459 I BalaGee : RESULT event=command intent=alarm reply=Alarm set for 6:30 AM.
+12-04 19:28:28.432  3459  3459 I BalaGee : ACTION type=alarm data={"hour":6,"minute":30,"label":"Bala-Gee alarm"}
+12-04 19:28:28.451  3459  3459 I BalaGee : REPLY: Alarm set for 6:30 AM.
+12-04 19:28:31.467  3459  3459 I BalaGee : RESULT event=command intent=timer reply=Timer set for 2 minutes.
+12-04 19:28:31.468  3459  3459 I BalaGee : ACTION type=timer data={"seconds":120}
+12-04 19:28:31.473  3459  3459 I BalaGee : REPLY: Timer set for 2 minutes.
+12-04 19:28:34.510  3459  3459 I BalaGee : RESULT event=command intent=call reply=I don't have a number for Suresh. Add it under Contacts and try again.
+12-04 19:28:34.512  3459  3459 I BalaGee : REPLY: I don't have a number for Suresh. Add it under Contacts and try again.
+12-04 19:28:37.536  3459  3459 I BalaGee : RESULT event=command intent=open_app reply=Opening Settings.
+12-04 19:28:37.539  3459  3459 I BalaGee : ACTION type=open_app data={"app":"settings"}
+12-04 19:28:37.566  3459  3459 I BalaGee : REPLY: Opening Settings.
+12-04 19:28:40.624  3459  3459 I BalaGee : RESULT event=command intent=ai reply=null
+12-04 19:28:40.628  3459  3459 I BalaGee : REPLY: I need an AI key to answer that. Open the Bala-Gee app, AI brain, and add a free Groq key.
+12-04 19:28:43.572  3459  3459 I BalaGee : RESULT event=stop intent=stop reply=Session ended. Say Hey Balagee when you need me.
+12-04 19:28:43.574  3459  3459 I BalaGee : REPLY: Session ended. Say Hey Balagee when you need me.
+12-04 19:28:52.189  3459  3538 I BalaGee : WAVTEST file=hey.wav mode=free heard="yeah" event=ignored
+12-04 19:29:00.514  3459  3538 I BalaGee : WAVTEST file=hey2.wav mode=free heard="what i did it" event=ignored
+12-04 19:29:08.724  3459  3538 I BalaGee : WAVTEST file=other.wav mode=free heard="what's the weather like today" event=ignored
+12-04 19:29:16.701  3459  3459 I BalaGee : WAKE GRAMMAR ["yeah","[unk]"]
+12-04 19:29:16.701  3459  3459 I BalaGee : TRAINED [yeah]
+12-04 19:29:16.804  3459  3459 I BalaGee : LISTENING mode=wake
+12-04 19:29:28.122  3459  3538 I BalaGee : WAVTEST file=hey.wav mode=wake heard="yeah" event=wake
+12-04 19:29:28.305  3459  3538 I BalaGee : WAVTEST file=hey.wav mode=free heard="yeah" event=wake
+12-04 19:29:36.163  3459  3538 I BalaGee : WAVTEST file=hey2.wav mode=wake heard="yeah" event=wake
+12-04 19:29:36.624  3459  3538 I BalaGee : WAVTEST file=hey2.wav mode=free heard="what i did it" event=ignored
+12-04 19:29:44.175  3459  3538 I BalaGee : WAVTEST file=other.wav mode=wake heard="" event=ignored
+12-04 19:29:44.821  3459  3538 I BalaGee : WAVTEST file=other.wav mode=free heard="what's the weather like today" event=ignored

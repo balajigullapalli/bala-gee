@@ -1,0 +1,35 @@
+PASS EMU-01 app starts without crashing
+PASS EMU-02 brain (core.js) loads on Android
+PASS EMU-03 offline speech model loads
+PASS EMU-04 text-to-speech ready
+PASS EMU-05 runs as a foreground service
+PASS EMU-06 first command ignored while asleep (no wake word yet)
+PASS EMU-07 wake word starts session
+PASS EMU-08 time answered in session
+PASS EMU-09 date answered
+PASS EMU-10 alarm action sent to Clock (6:30)
+PASS EMU-11 timer action (120 s)
+PASS EMU-12 unknown contact explained
+PASS EMU-13 open settings handled
+PASS EMU-14 AI without key explains how to add one
+PASS EMU-15 stop session ends it
+PASS EMU-16 after stop, commands ignored again
+PASS EMU-17 still running in background after pressing Home
+INFO audio hey.wav free -> 'yeah' ignored
+INFO audio hey2.wav free -> 'what i did it' ignored
+INFO audio other.wav free -> "what's the weather like today" ignored
+INFO audio hey.wav wake -> 'yeah' wake
+INFO audio hey.wav free -> 'yeah' wake
+INFO audio hey2.wav wake -> 'yeah' wake
+INFO audio hey2.wav free -> 'what i did it' ignored
+INFO audio other.wav wake -> '' ignored
+INFO audio other.wav free -> "what's the weather like today" ignored
+INFO TRAINED [yeah]
+INFO WAKE GRAMMAR none (not trained) — free listening + sound matching; WAKE GRAMMAR ["yeah","[unk]"]
+PASS EMU-18 real audio processed by offline model
+PASS EMU-19 voice training learned a wake phrase from audio
+PASS EMU-20 after training, real "Hey Balaji" audio wakes it (wake mode)
+PASS EMU-21 after training, ordinary speech does NOT wake it
+INFO wake+command sentence after training: woke
+
+21/21 emulator checks passed
