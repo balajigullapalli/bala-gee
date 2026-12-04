@@ -27,7 +27,7 @@ check("EMU-10 alarm action sent to Clock (6:30)", re.search(r"ACTION type=alarm 
 check("EMU-11 timer action (120 s)", re.search(r"ACTION type=timer data=.*\"seconds\":120", log) is not None)
 check("EMU-12 unknown contact explained", any("don't have a number for Suresh" in r for r in replies))
 check("EMU-13 open settings handled", re.search(r"ACTION type=open_app", log) is not None)
-check("EMU-14 AI without key explains how to add one", "need an API key" in log)
+check("EMU-14 AI without key explains how to add one", "need an AI key" in log)
 check("EMU-15 stop session ends it", "stop" in intents)
 check("EMU-16 after stop, commands ignored again", intents.count("date") == 1, str(intents))
 check("EMU-17 still running in background after pressing Home", "isForeground=true" in svc_home)

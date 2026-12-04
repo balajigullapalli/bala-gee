@@ -184,9 +184,16 @@ class MainActivity : Activity() {
         col.addView(learnedView)
         col.addView(button("Forget my wake word training") { sendToService(BalaGeeService.ACTION_TRAIN_RESET, null) })
 
-        col.addView(section("AI brain (Claude)"))
-        col.addView(text("For questions that aren't phone commands. Get a key at console.anthropic.com → API keys (add a little credit under Billing).", 13f, MUTED))
-        keyInput = input("sk-ant-api03-…").apply {
+        col.addView(section("AI brain"))
+        col.addView(text("Answers questions that aren't phone commands. FREE option (no card): Groq.\n" +
+            "1. Open console.groq.com/keys and sign in with Google.\n" +
+            "2. Tap Create API Key, name it Bala-Gee, copy it (starts with gsk_).\n" +
+            "3. Paste it below and tap Save key & test AI.\n" +
+            "Also works: Google Gemini key (AIza…, free tier) or Claude key (sk-ant-…, paid).", 13f, MUTED))
+        col.addView(button("Open Groq to get a free key") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys")))
+        })
+        keyInput = input("Paste key: gsk_… (Groq, free)").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(prefs.getString("api_key", ""))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) }
@@ -226,11 +233,12 @@ class MainActivity : Activity() {
         val key = keyInput.text.toString().replace(Regex("\\s+"), "")
         prefs.edit().putString("api_key", key).apply()
         if (key.isEmpty()) { aiStatus.text = "Key removed."; return }
-        if (!key.startsWith("sk-ant-")) { aiStatus.text = "⚠️ That doesn't look like an Anthropic key (it should start with sk-ant-)."; return }
-        aiStatus.text = "Testing…"
+        val provider = AiClient.providerFor(key)
+        if (provider == null) { aiStatus.text = "⚠️ Key not recognised. A free Groq key starts with gsk_ (Gemini: AIza…, Claude: sk-ant-…)."; return }
+        aiStatus.text = "Testing ${provider.label}…"
         io.execute {
             val msg = try {
-                "✅ Works! The AI said: " + AiClient.ask(key, "Reply briefly.", "[{\"role\":\"user\",\"content\":\"Reply with exactly: Bala-Gee AI is working.\"}]")
+                "✅ ${provider.label} works! The AI said: " + AiClient.ask(key, "Reply briefly.", "[{\"role\":\"user\",\"content\":\"Reply with exactly: Bala-Gee AI is working.\"}]")
             } catch (e: AiClient.AiException) { "❌ " + e.message } catch (e: Exception) { "❌ " + e.message }
             runOnUiThread { aiStatus.text = msg }
         }

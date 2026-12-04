@@ -396,7 +396,7 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         val key = getSharedPreferences("balagee", MODE_PRIVATE).getString("api_key", "") ?: ""
         if (key.isBlank()) {
             e.dropLastQuestion()
-            val msg = "I need an API key to answer that. Open the Bala-Gee app and add it under AI brain."
+            val msg = "I need an AI key to answer that. Open the Bala-Gee app, AI brain, and add a free Groq key."
             Log.i(TAG, "REPLY: $msg"); addLog("🤖 $msg"); say(msg)
             return
         }
