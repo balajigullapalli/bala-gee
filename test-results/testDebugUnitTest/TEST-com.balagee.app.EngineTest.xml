@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.balagee.app.EngineTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-04T19:25:27" hostname="runnervm5g69j" time="0.272">
+  <properties/>
+  <testcase name="callsPhoneContacts" classname="com.balagee.app.EngineTest" time="0.11"/>
+  <testcase name="sleepsUntilWakeWord" classname="com.balagee.app.EngineTest" time="0.033"/>
+  <testcase name="spokenNumbersFromOfflineModel" classname="com.balagee.app.EngineTest" time="0.042"/>
+  <testcase name="systemPromptLoaded" classname="com.balagee.app.EngineTest" time="0.016"/>
+  <testcase name="followUpQuestion" classname="com.balagee.app.EngineTest" time="0.018"/>
+  <testcase name="openAnyAppAndAiRouting" classname="com.balagee.app.EngineTest" time="0.019"/>
+  <testcase name="androidMishearsWake" classname="com.balagee.app.EngineTest" time="0.013"/>
+  <testcase name="wakeWordAndContinuousSession" classname="com.balagee.app.EngineTest" time="0.019"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
