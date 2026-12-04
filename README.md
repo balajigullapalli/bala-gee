@@ -1,5 +1,19 @@
 # Bala-Gee (pronounced "Balaji")
 
+## Android app (always listening, like Alexa) — recommended
+**Download:** https://github.com/balajigullapalli/bala-gee/releases/latest/download/bala-gee.apk
+
+1. Open the link on your Android phone in Chrome → open the downloaded file → allow *Install unknown apps* → *Install* (if Play Protect warns, tap *More details → Install anyway*).
+2. Open Bala-Gee → **Start** → do setup steps 1–3. Samsung: Settings → Apps → Bala-Gee → Battery → **Unrestricted**.
+3. Tap **Teach my wake word** and say "Hey Balagee" three times.
+4. Optional: paste your Anthropic API key under *AI brain* and tap *Save key & test AI*.
+
+How it works: a foreground service listens with an offline speech model (Vosk, Indian English) — no internet, no beeps, screen can be off.
+While asleep it only listens for *your* trained wake phrase; after waking it understands any words until you say "stop session".
+The brain is the same `src/core.js` as the web app (run on Android by Rhino), so all its tests cover the phone app too.
+Every push builds the APK, runs Android unit tests and a 21-check emulator test (including real audio), then publishes a release.
+
+## Web app
 **Install on your phone:** open **https://balajigullapalli.github.io/bala-gee/** in Chrome → tap **Install** (or ⋮ → *Add to Home screen* / *Install app*).
 
 ![Screens](docs/screenshots.png)
