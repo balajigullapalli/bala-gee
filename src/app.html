@@ -51,6 +51,13 @@
   .micstatus { margin-top: 10px; font-size: 13px; color: var(--muted); }
   .micstatus.bad { color: var(--danger); }
   .diag { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font: 12px/1.4 ui-monospace, monospace; color: var(--muted); max-height: 160px; overflow: auto; white-space: pre-wrap; }
+  .st-step { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 10px 0; }
+  .st-step h4 { margin: 0 0 4px; font-size: 15px; }
+  .st-step .say { font-size: 18px; font-weight: 700; color: var(--accent); margin: 6px 0; }
+  .st-step .res { font-size: 13px; color: var(--muted); white-space: pre-wrap; margin-top: 6px; }
+  .st-step .res.ok { color: var(--ok); } .st-step .res.bad { color: var(--danger); }
+  .st-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  #stReport { width: 100%; min-height: 160px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.4 ui-monospace, monospace; padding: 8px; }
   .steps { margin: 6px 0 8px 18px; padding: 0; color: var(--muted); font-size: 13px; }
   .steps a { color: var(--accent); }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin-top: 2px; }
@@ -122,6 +129,9 @@
     <h2>Settings</h2>
     <p class="small">Saved on this phone only.</p>
 
+    <button class="btn primary" id="openSelftest" type="button" style="width:100%;margin:8px 0 2px">📋 Phone self-test (2 minutes)</button>
+    <p class="small">Checks your phone, mic, speaker and AI, and makes a report to send to the developer.</p>
+
     <h3>Try saying</h3>
     <div class="chips" id="examples"></div>
 
@@ -162,6 +172,47 @@
       <button class="btn primary" id="saveSettings" type="button">Save</button>
       <button class="btn" id="closeSettings" type="button">Done</button>
     </div>
+  </div>
+</dialog>
+
+<dialog id="selftest">
+  <div class="sheet">
+    <h2>Phone self-test</h2>
+    <p class="small">Do the steps in order. Hold the phone normally and speak clearly. At the end, tap <b>Copy report</b> and paste it in the chat.</p>
+
+    <div class="st-step"><h4>1 · Phone check</h4>
+      <div class="res" id="st1">Checking…</div></div>
+
+    <div class="st-step"><h4>2 · Wake word</h4>
+      <p class="small">Tap Start, then say:</p><div class="say">"Hey Balagee"</div>
+      <div class="st-btns"><button class="btn primary" type="button" data-voice="2">Start</button></div>
+      <div class="res" id="st2"></div></div>
+
+    <div class="st-step"><h4>3 · Command</h4>
+      <p class="small">Tap Start, then say:</p><div class="say">"What time is it"</div>
+      <div class="st-btns"><button class="btn primary" type="button" data-voice="3">Start</button></div>
+      <div class="res" id="st3"></div></div>
+
+    <div class="st-step"><h4>4 · Wake word + command together</h4>
+      <p class="small">Tap Start, then say in one breath:</p><div class="say">"Hey Balagee, call mom"</div>
+      <div class="st-btns"><button class="btn primary" type="button" data-voice="4">Start</button></div>
+      <div class="res" id="st4"></div></div>
+
+    <div class="st-step"><h4>5 · Speaker</h4>
+      <p class="small">Tap Play. Did Bala-Gee speak?</p>
+      <div class="st-btns"><button class="btn primary" type="button" id="stPlay">Play</button>
+        <button class="btn" type="button" id="stHeardYes">I heard it</button><button class="btn" type="button" id="stHeardNo">Silent</button></div>
+      <div class="res" id="st5"></div></div>
+
+    <div class="st-step"><h4>6 · AI brain</h4>
+      <div class="st-btns"><button class="btn primary" type="button" id="stAi">Test AI</button></div>
+      <div class="res" id="st6"></div></div>
+
+    <div class="st-step"><h4>7 · Report</h4>
+      <textarea id="stReport" readonly></textarea>
+      <div class="st-btns"><button class="btn primary" type="button" id="stCopy">Copy report</button>
+        <button class="btn" type="button" id="stClose">Close</button></div>
+      <div class="res" id="st7"></div></div>
   </div>
 </dialog>
 
@@ -629,6 +680,116 @@
     if (!running) startAll();
     addMsg('sys', 'Mic test: say anything. Your words appear under the orb. If nothing appears, open ⚙ Settings → Microphone check to see why.');
   };
+
+  // ------------------------------------------------------------ self-test
+  var ST = { version: 'v3', steps: {} };
+  function stSet(n, text, cls) { var el = $('st' + n); el.textContent = text; el.className = 'res' + (cls ? ' ' + cls : ''); ST.steps[n] = (cls === 'ok' ? 'PASS' : cls === 'bad' ? 'FAIL' : 'INFO') + ' | ' + text; stReport(); }
+  function phoneInfo() {
+    var ua = navigator.userAgent, info = [];
+    var android = (ua.match(/Android ([\d.]+)/) || [])[1];
+    var chrome = (ua.match(/Chrome\/([\d.]+)/) || [])[1];
+    var samsung = /SamsungBrowser/i.test(ua), inApp = /; wv\)|FBAN|FBAV|Instagram|Line\//i.test(ua);
+    var browser = samsung ? 'Samsung Internet' : inApp ? 'In-app browser' : /EdgA/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : chrome ? 'Chrome ' + chrome.split('.')[0] : 'Unknown';
+    var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    var problems = [];
+    if (samsung || inApp || /Firefox/.test(ua)) problems.push('Open Bala-Gee in Google Chrome (this browser cannot do voice).');
+    if (!SR) problems.push('Speech recognition is missing in this browser.');
+    if (!window.isSecureContext) problems.push('Page is not secure (https needed).');
+    info.push('Device: ' + (android ? 'Android ' + android : (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : 'Other')) + ' · ' + browser + (installed ? ' · installed app' : ' · browser tab'));
+    info.push('Speech recognition: ' + (SR ? 'yes' : 'NO'));
+    var voices = []; try { voices = speechSynthesis.getVoices(); } catch (e) {}
+    info.push('Voices: ' + voices.length + (voices.some(function (v) { return v.lang === 'en-IN'; }) ? ' (Indian English available)' : ''));
+    info.push('Keep screen awake: ' + ('wakeLock' in navigator ? 'yes' : 'no') + ' · Online: ' + (navigator.onLine ? 'yes' : 'NO'));
+    info.push('Language: ' + settings.lang + ' · AI key saved: ' + (settings.key ? 'yes' : 'no'));
+    ST.ua = ua;
+    var done = function (perm) {
+      info.push('Mic permission: ' + perm);
+      if (perm === 'denied') problems.push('Microphone is blocked for this site — allow it in Chrome site settings.');
+      stSet(1, info.join('\n') + (problems.length ? '\n⚠️ ' + problems.join('\n⚠️ ') : '\n✅ Phone looks ready.'), problems.length ? 'bad' : 'ok');
+    };
+    try { navigator.permissions.query({ name: 'microphone' }).then(function (p) { done(p.state); }, function () { done('unknown'); }); } catch (e) { done('unknown'); }
+  }
+  var EXPECT = {
+    2: function (t) { var w = B.detectWake(t); return w.woke ? 'woke ✔' : null; },
+    3: function (t) { return B.parseIntent(t, { contacts: contacts }).intent === 'time' ? 'understood as "time" ✔' : null; },
+    4: function (t) { var w = B.detectWake(t); if (!w.woke) return null; var i = B.parseIntent(w.rest, { contacts: contacts }); return i.intent === 'call' ? 'woke + understood "call" ✔' : null; }
+  };
+  var stRec = null;
+  function voiceStep(n, btn) {
+    if (!SR) { stSet(n, 'No speech recognition in this browser. Use Chrome.', 'bad'); return; }
+    if (running) stopAll();
+    try { if (stRec) stRec.abort(); } catch (e) {}
+    var ev = [], t0 = Date.now(), heard = '', finished = false;
+    var r = new SR(); stRec = r;
+    r.lang = settings.lang; r.continuous = false; r.interimResults = true; r.maxAlternatives = 3;
+    var log = function (x) { ev.push(((Date.now() - t0) / 1000).toFixed(1) + 's ' + x); };
+    var finish = function (forced) {
+      if (finished) return; finished = true; btn.disabled = false; btn.textContent = 'Try again';
+      var ok = heard && EXPECT[n](heard);
+      var head = heard ? 'Heard: "' + heard + '"\n' + (ok ? '✅ ' + ok : '❌ Not recognised as expected') : '❌ Heard nothing' + (forced ? ' (timed out)' : '');
+      stSet(n, head + '\nEvents: ' + ev.join(', '), ok ? 'ok' : 'bad');
+    };
+    r.onstart = function () { log('start'); stSet(n, '🎤 Listening… speak now'); };
+    r.onaudiostart = function () { log('audio'); };
+    r.onspeechstart = function () { log('speech'); };
+    r.onresult = function (e) {
+      var res = e.results[e.results.length - 1];
+      var alts = []; for (var k = 0; k < res.length; k++) alts.push(res[k].transcript);
+      if (res.isFinal) {
+        log('final');
+        // use whichever alternative matches, so we learn every way the phone hears it
+        heard = alts.find(function (a) { return EXPECT[n](a); }) || alts[0];
+        if (alts.length > 1) ev.push('alternatives: ' + alts.join(' | '));
+      } else $('st' + n).textContent = '🎤 ' + alts[0] + '…';
+    };
+    r.onerror = function (e) { log('error:' + e.error); if (MIC_ERRORS[e.error]) ev.push(MIC_ERRORS[e.error]); };
+    r.onend = function () { log('end'); finish(false); };
+    btn.disabled = true; btn.textContent = 'Listening…';
+    stSet(n, 'Starting microphone…');
+    try { r.start(); } catch (e) { log('start failed: ' + e.message); finish(false); }
+    setTimeout(function () { if (!finished) { try { r.stop(); } catch (e) {} setTimeout(function () { finish(true); }, 1500); } }, 10000);
+  }
+  function stReport() {
+    var lines = ['Bala-Gee self-test ' + ST.version + ' · ' + new Date().toString().slice(0, 24)];
+    [1, 2, 3, 4, 5, 6].forEach(function (n) { lines.push('', '[' + n + '] ' + (ST.steps[n] || 'not run')); });
+    lines.push('', 'UA: ' + (ST.ua || navigator.userAgent));
+    if (diag.length) lines.push('', 'Mic log:', diag.join('\n'));
+    $('stReport').value = lines.join('\n');
+  }
+  function openSelftest() {
+    if ($('settings').open) $('settings').close();
+    ST.steps = {}; [2, 3, 4, 5, 6, 7].forEach(function (n) { $('st' + n).textContent = ''; });
+    $('selftest').showModal(); phoneInfo(); stReport();
+  }
+  $('openSelftest').onclick = openSelftest;
+  document.querySelectorAll('[data-voice]').forEach(function (b) { b.onclick = function () { voiceStep(+b.dataset.voice, b); }; });
+  $('stPlay').onclick = function () {
+    stSet(5, 'Playing… did you hear "Hello, I am Bala-Gee"?');
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance('Hello, I am Bala-Gee.'); u.lang = settings.lang; var v = pickVoice(); if (v) u.voice = v;
+      u.onerror = function (e) { stSet(5, 'Speaker error: ' + (e.error || 'unknown'), 'bad'); };
+      speechSynthesis.speak(u);
+    } catch (e) { stSet(5, 'Text-to-speech not available: ' + e.message, 'bad'); }
+  };
+  $('stHeardYes').onclick = function () { stSet(5, 'Speaker works ✔', 'ok'); };
+  $('stHeardNo').onclick = function () { stSet(5, 'User heard nothing (check volume / media volume, or install Google Speech Services)', 'bad'); };
+  $('stAi').onclick = function () {
+    if (!settings.key && !sample) { stSet(6, 'Skipped — no API key saved yet (⚙ Settings → AI brain).', ''); return; }
+    stSet(6, 'Testing…');
+    askAi([{ role: 'user', content: 'Reply with exactly: Bala-Gee AI is working.' }])
+      .then(function (t) { stSet(6, 'AI works ✔ — said: ' + t, 'ok'); })
+      .catch(function (e) { stSet(6, (e.code || 'error') + ': ' + e.message, 'bad'); });
+  };
+  $('stCopy').onclick = function () {
+    stReport();
+    var txt = $('stReport').value;
+    var fallback = function () { $('stReport').focus(); $('stReport').select(); $('st7').textContent = 'Selected — press and hold, then Copy.'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { $('st7').textContent = '✅ Copied. Paste it in the chat with Claude.'; }, fallback);
+    else fallback();
+  };
+  $('stClose').onclick = function () { try { stRec && stRec.abort(); } catch (e) {} $('selftest').close(); };
+  if (location.hash === '#selftest') setTimeout(openSelftest, 300);
 
   // Light up Claude-provided extras when available (null outside Claude).
   if (window.claude && window.claude.use) {
