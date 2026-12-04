@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var overlayBtn: Button
     private lateinit var batteryBtn: Button
     private lateinit var keyInput: EditText
+    private lateinit var learnedView: TextView
     private lateinit var aiStatus: TextView
     private lateinit var logView: TextView
     private lateinit var typed: EditText
@@ -69,7 +70,8 @@ class MainActivity : Activity() {
         if (BuildConfig.DEBUG) { // test hooks used by the emulator test only
             i.getStringExtra("say")?.let { sendToService(BalaGeeService.ACTION_TEXT, it) }
             i.getStringExtra("wav")?.let { sendToService(BalaGeeService.ACTION_WAV, it) }
-            i.removeExtra("say"); i.removeExtra("wav")
+            i.getStringExtra("trainwav")?.let { sendToService(BalaGeeService.ACTION_TRAIN_WAV, it) }
+            i.removeExtra("say"); i.removeExtra("wav"); i.removeExtra("trainwav")
         }
     }
 
@@ -172,6 +174,16 @@ class MainActivity : Activity() {
         col.addView(permBtn); col.addView(overlayBtn); col.addView(batteryBtn)
         col.addView(text("Samsung: also open Settings → Apps → Bala-Gee → Battery → Unrestricted, so the phone never puts Bala-Gee to sleep.", 13f, MUTED))
 
+        col.addView(section("Teach Bala-Gee your voice"))
+        col.addView(text("Do this once. Bala-Gee learns how YOUR “Hey Balagee” sounds to the phone, so it wakes reliably. Start Bala-Gee first, tap Teach, then say “Hey Balagee” each time it asks (3 times).", 13f, MUTED))
+        col.addView(button("🎓 Teach my wake word", true) {
+            if (!BalaGeeService.running) { startAssistant(); statusView.postDelayed({ sendToService(BalaGeeService.ACTION_TRAIN, null) }, 2500) }
+            else sendToService(BalaGeeService.ACTION_TRAIN, null)
+        })
+        learnedView = text("", 13f, MUTED)
+        col.addView(learnedView)
+        col.addView(button("Forget my wake word training") { sendToService(BalaGeeService.ACTION_TRAIN_RESET, null) })
+
         col.addView(section("AI brain (Claude)"))
         col.addView(text("For questions that aren't phone commands. Get a key at console.anthropic.com → API keys (add a little credit under Billing).", 13f, MUTED))
         keyInput = input("sk-ant-api03-…").apply {
@@ -235,6 +247,8 @@ class MainActivity : Activity() {
         permBtn.text = if (missing.isEmpty()) "✅ Microphone, contacts, calls, notifications allowed" else "1 · Allow microphone, contacts, calls & notifications"
         overlayBtn.text = if (hasOverlay()) "✅ Can open apps & calls from background" else "2 · Allow “Display over other apps” (to open apps hands-free)"
         batteryBtn.text = if (batteryFree()) "✅ Battery: not restricted" else "3 · Don't restrict battery (keeps listening when screen is off)"
+        val learned = BalaGeeService.learnedPhrases(this)
+        learnedView.text = if (learned.isEmpty()) "Not trained yet — Bala-Gee is guessing by sound." else "✅ Wakes on your voice. Learned: " + learned.joinToString(" · ") { "“$it”" }
         logView.text = BalaGeeService.logLines().takeLast(60).reversed().joinToString("\n").ifEmpty { "Nothing yet. Tap Start, then say “Hey Balagee”." }
     }
 }

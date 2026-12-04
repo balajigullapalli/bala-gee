@@ -38,15 +38,16 @@ sleep 2
 adb exec-out screencap -p > emu/screen-app.png
 
 # 2) real audio through the offline speech model
-for w in hey.wav hey2.wav other.wav; do
-  [ -f $w ] || { echo "no $w (audio tools unavailable)"; continue; }
-  adb push $w /data/local/tmp/$w >/dev/null
-  adb shell chmod 644 /data/local/tmp/$w
-  adb shell run-as $PKG cp /data/local/tmp/$w files/$w
-  adb shell run-as $PKG ls -la files/ | tee -a emu/wav-files.txt
-  adb shell am start -n $ACT --es wav $w > /dev/null; sleep 10
-done
-
+push_wav() { [ -f "$1" ] || return 1; adb push "$1" /data/local/tmp/$1 >/dev/null; adb shell chmod 644 /data/local/tmp/$1; adb shell run-as $PKG cp /data/local/tmp/$1 files/$1; }
+for w in hey.wav hey2.wav other.wav; do push_wav $w || echo "no $w"; done
+adb shell run-as $PKG ls -la files/ > emu/wav-files.txt 2>&1
+# a) untrained
+for w in hey.wav hey2.wav other.wav; do adb shell am start -n $ACT --es wav $w > /dev/null; sleep 8; done
+# b) teach the wake word from the voice sample, then test again
+adb shell am start -n $ACT --es trainwav "hey.wav,hey.wav,hey.wav" > /dev/null; sleep 12
+for w in hey.wav hey2.wav other.wav; do adb shell am start -n $ACT --es wav $w > /dev/null; sleep 8; done
+adb shell am start -n $ACT > /dev/null; sleep 2
+adb exec-out screencap -p > emu/screen-trained.png
 adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell dumpsys activity services $PKG > emu/service-after-home.txt 2>&1
 adb logcat -d -s BalaGee:V AndroidRuntime:E > emu/logcat.txt

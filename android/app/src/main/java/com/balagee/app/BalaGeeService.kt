@@ -46,6 +46,14 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         const val ACTION_TEXT = "com.balagee.TEXT"
         const val ACTION_WAV = "com.balagee.WAV"
         const val ACTION_RELOAD = "com.balagee.RELOAD"
+        const val ACTION_TRAIN = "com.balagee.TRAIN"
+        const val ACTION_TRAIN_RESET = "com.balagee.TRAIN_RESET"
+        const val ACTION_TRAIN_WAV = "com.balagee.TRAIN_WAV"
+        const val TRAIN_SAMPLES = 3
+        fun learnedPhrases(ctx: Context): List<String> {
+            val j = ctx.getSharedPreferences("balagee", Context.MODE_PRIVATE).getString("wake_phrases", "[]") ?: "[]"
+            return try { val a = org.json.JSONArray(j); (0 until a.length()).map { a.getString(it) } } catch (e: Exception) { emptyList() }
+        }
         const val EXTRA_TEXT = "text"
         const val CH_STATUS = "status"
         const val CH_ACTIONS = "actions"
@@ -76,7 +84,9 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
     private var model: Model? = null
     private var speech: SpeechService? = null
     private var mode = ""          // "wake" (only listens for the wake phrase) or "free" (any words, during a session)
-    private var wakeGrammar = "[]"
+    private var wakeGrammar: String? = null   // null = no learned phrases yet: listen freely and match by sound
+    private var training = false
+    private val trainSamples = mutableListOf<String>()
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var speaking = false
@@ -102,6 +112,9 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
                 when (intent?.action) {
                     ACTION_TEXT -> intent.getStringExtra(EXTRA_TEXT)?.let { handleText(it, true) }
                     ACTION_RELOAD -> io.execute { reloadContacts() }
+                    ACTION_TRAIN -> startTraining()
+                    ACTION_TRAIN_RESET -> resetTraining()
+                    ACTION_TRAIN_WAV -> if (BuildConfig.DEBUG) intent.getStringExtra(EXTRA_TEXT)?.let { trainFromWav(it) }
                     ACTION_WAV -> if (BuildConfig.DEBUG) intent.getStringExtra(EXTRA_TEXT)?.let { wavTest(it) }
                 }
             }
@@ -130,7 +143,7 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         io.execute {
             try {
                 val js = assets.open("core.js").bufferedReader().use { it.readText() }
-                engine = Engine(js)
+                engine = Engine(js).also { it.setWakePhrases(org.json.JSONArray(learnedPhrases(this)).toString()) }
                 reloadContacts()
                 Log.i(TAG, "ENGINE READY")
                 main.post { flushPending() }
@@ -179,9 +192,11 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
             return
         }
         try {
-            val active = engine?.state() == "active"
-            mode = if (active) "free" else "wake"
-            val rec = if (active) Recognizer(model, 16000f) else Recognizer(model, 16000f, wakeGrammar)
+            val g = wakeGrammar
+            val free = forceFreeNext || training || engine?.state() == "active" || g == null
+            forceFreeNext = false
+            mode = if (free) "free" else "wake"
+            val rec = if (free) Recognizer(model, 16000f) else Recognizer(model, 16000f, g)
             speech = SpeechService(rec, 16000f).also { it.startListening(this) }
             if (speaking) speech?.setPause(true)
             Log.i(TAG, "LISTENING mode=$mode")
@@ -196,39 +211,103 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
     }
 
     /**
-     * While asleep, the recogniser may only output the wake phrase (or "[unk]" for anything else).
-     * Free recognition turns "Balaji" into ordinary words ("yeah", "body"...), so this is what makes waking reliable.
-     * Only words the model actually knows can be used, so we check its vocabulary first.
+     * While asleep, listen only for the wake phrase as THIS phone's speech model hears the user's voice
+     * (learned in training), or "[unk]" for anything else. The model's dictionary has no "Balaji", so
+     * built-in spellings can't be used here; without training we listen freely and match by sound.
      */
-    private fun buildWakeGrammar(): String {
-        val vocab = loadVocabulary()
-        fun known(w: String) = vocab == null || w in vocab
-        val names = listOf("balaji", "balagee", "bala ji", "bala gee", "bala g", "bala", "valaji", "baalaji")
-            .filter { n -> n.split(" ").all { known(it) } }
-        val calls = listOf("hey", "hi", "ok", "okay").filter { known(it) }
-        val phrases = LinkedHashSet<String>()
-        for (n in names) { for (c in calls) phrases.add("$c $n"); phrases.add(n) }
-        phrases.add("[unk]")
-        val json = org.json.JSONArray(phrases.toList()).toString()
-        val note = if (vocab == null) "vocabulary not found, using all" else "${vocab.size} words; usable names=$names"
-        Log.i(TAG, "WAKE GRAMMAR $json ($note)")
-        addLog("👂 Wake phrases: " + names.joinToString(", ").ifEmpty { "none found!" })
+    private fun buildWakeGrammar(): String? {
+        val learned = learnedPhrases(this)
+        if (learned.isEmpty()) {
+            Log.i(TAG, "WAKE GRAMMAR none (not trained) — free listening + sound matching")
+            return null
+        }
+        val json = org.json.JSONArray(learned + "[unk]").toString()
+        Log.i(TAG, "WAKE GRAMMAR $json")
         return json
     }
 
-    private fun loadVocabulary(): Set<String>? {
-        val root = File(getExternalFilesDir(null), "model")
-        val f = root.walkTopDown().firstOrNull { it.name == "words.txt" } ?: return null
-        return try { f.useLines { lines -> lines.map { it.substringBefore(' ') }.toHashSet() } } catch (e: Exception) { null }
+    // ------------------------------------------------------------------ voice training
+    private fun startTraining() {
+        if (model == null) { addLog("⏳ Wait for the speech model to load, then tap Teach again."); return }
+        training = true
+        trainSamples.clear()
+        addLog("🎓 Training: say “Hey Balagee” after each prompt ($TRAIN_SAMPLES times).")
+        restartListening(0, forceFree = true)
+        say("Let's learn your voice. Each time I ask, say: Hey Balagee. Say it now.")
+    }
+
+    private fun trainingSample(text: String) {
+        trainSamples.add(text)
+        addLog("🎓 Sample ${trainSamples.size}: I heard “$text”")
+        Log.i(TAG, "TRAIN SAMPLE $text")
+        if (trainSamples.size < TRAIN_SAMPLES) { say("Got it. Say it again."); return }
+        finishTraining()
+    }
+
+    private fun finishTraining() {
+        training = false
+        val phrases = trainSamples.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        saveLearned(phrases)
+        val generic = phrases.filter { it.split(" ").size == 1 && it.length <= 4 }
+        val msg = if (generic.isNotEmpty())
+            "Done. Note: I hear you as “${generic.first()}”, a common word, so I may wake when you say that. You can train again speaking a little slower."
+        else "Done. I'll wake when I hear you say Hey Balagee."
+        addLog("🎓 Learned: " + phrases.joinToString(" · "))
+        Log.i(TAG, "TRAINED ${phrases}")
+        restartListening(0)
+        say(msg)
+    }
+
+    private fun saveLearned(phrases: List<String>) {
+        val merged = (learnedPhrases(this) + phrases).distinct().takeLast(8)
+        val json = org.json.JSONArray(merged).toString()
+        getSharedPreferences("balagee", MODE_PRIVATE).edit().putString("wake_phrases", json).apply()
+        engine?.setWakePhrases(json)
+        wakeGrammar = buildWakeGrammar()
+        main.post { listener?.invoke() }
+    }
+
+    private fun resetTraining() {
+        getSharedPreferences("balagee", MODE_PRIVATE).edit().putString("wake_phrases", "[]").apply()
+        engine?.setWakePhrases("[]")
+        wakeGrammar = buildWakeGrammar()
+        addLog("🎓 Voice training cleared")
+        restartListening(0)
+    }
+
+    /** Debug/test: train from WAV files instead of the microphone. */
+    private fun trainFromWav(paths: String) {
+        io.execute {
+            var waited = 0
+            while (model == null && waited < 60000) { Thread.sleep(500); waited += 500 }
+            val m = model ?: return@execute
+            val heard = paths.split(",").map { p ->
+                val rec = Recognizer(m, 16000f)
+                try { JSONObject(recognizeFile(rec, p)).optString("text") } finally { rec.close() }
+            }
+            main.post { trainSamples.clear(); trainSamples.addAll(heard); finishTraining() }
+        }
+    }
+
+    private fun recognizeFile(rec: Recognizer, path: String): String {
+        val f = if (path.startsWith("/")) File(path) else File(filesDir, path)
+        FileInputStream(f).use { ins ->
+            ins.skip(44)
+            val buf = ByteArray(4096)
+            while (true) { val n = ins.read(buf); if (n <= 0) break; rec.acceptWaveForm(buf, n) }
+        }
+        return rec.finalResult
     }
 
     /** Switch between wake-phrase listening (asleep) and free listening (in a session). */
     private fun ensureMode() {
-        val want = if (engine?.state() == "active") "free" else "wake"
+        val want = if (training || engine?.state() == "active" || wakeGrammar == null) "free" else "wake"
         if (speech != null && want != mode) { Log.i(TAG, "MODE $mode -> $want"); restartListening(50) }
     }
 
-    private fun restartListening(delayMs: Long) {
+    private var forceFreeNext = false
+    private fun restartListening(delayMs: Long, forceFree: Boolean = false) {
+        if (forceFree) forceFreeNext = true
         try { speech?.stop(); speech?.shutdown() } catch (e: Exception) {}
         speech = null
         main.postDelayed({ if (running) startListening() }, delayMs)
@@ -265,6 +344,8 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         val e = engine
         if (e == null) { pending.addLast(text to typed); return }
 
+        if (training && !typed) { if (text != "[unk]") trainingSample(text); return }
+        if (text == "[unk]") return
         val words = text.lowercase().split(Regex("\\s+"))
         if (!typed && words.size == 1 && words[0] in FILLERS) return // background noise
         if (!typed) Log.i(TAG, "HEARD: $text")
@@ -274,6 +355,7 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
         r.optJSONObject("timeout")?.let { addLog("💤 " + it.optString("reply")) }
         if (event == "ignored") {
             if (typed) addLog("💤 Sleeping — say “Hey Balagee” first")
+            else if (mode == "free") addLog("💤 heard “$text” (not the wake word)")
             lastHeard = text
             main.post { listener?.invoke() }
             updateStatus()
@@ -424,16 +506,15 @@ class BalaGeeService : Service(), RecognitionListener, TextToSpeech.OnInitListen
             var waited = 0
             while (model == null && waited < 60000) { Thread.sleep(500); waited += 500 }
             val m = model ?: run { Log.i(TAG, "WAVTEST no model"); return@execute }
-            val f = if (path.startsWith("/")) File(path) else File(filesDir, path)
-            for ((label, rec) in listOf("wake" to Recognizer(m, 16000f, wakeGrammar), "free" to Recognizer(m, 16000f))) {
+            val g = wakeGrammar
+            val recs = mutableListOf("free" to Recognizer(m, 16000f))
+            if (g != null) recs.add(0, "wake" to Recognizer(m, 16000f, g))
+            for ((label, rec) in recs) {
                 try {
-                    FileInputStream(f).use { ins ->
-                        ins.skip(44)
-                        val buf = ByteArray(4096)
-                        while (true) { val n = ins.read(buf); if (n <= 0) break; rec.acceptWaveForm(buf, n) }
-                    }
-                    val text = JSONObject(rec.finalResult).optString("text")
-                    Log.i(TAG, "WAVTEST file=${f.name} mode=$label heard=\"$text\" wake=${engine?.detectWake(text)}")
+                    val text = JSONObject(recognizeFile(rec, path)).optString("text")
+                    val e = engine
+                    val wake = e?.let { JSONObject(it.hear(text)).also { _ -> it.sleep() } }
+                    Log.i(TAG, "WAVTEST file=${File(path).name} mode=$label heard=\"$text\" event=${wake?.optString("event")}")
                 } catch (e: Exception) {
                     Log.e(TAG, "WAVTEST failed", e)
                 } finally { rec.close() }

@@ -97,9 +97,21 @@
   var WAKE_KEY = 'balaji';
   var CALL_WORDS = /^(?:hey|hi|hay|he|hello|ok|okay|a|o|oh|ay|hai)$/;
 
-  /** Returns {woke:boolean, rest:string, heardAs?:string} — rest is whatever followed the wake word. */
-  function detectWake(transcript) {
+  /**
+   * Returns {woke:boolean, rest:string, heardAs?:string} — rest is whatever followed the wake word.
+   * learned: phrases recorded when the user taught Bala-Gee their voice (how the phone's
+   * speech model hears *their* "Hey Balagee", e.g. "yeah bali she").
+   */
+  function detectWake(transcript, learned) {
     var t = normalize(transcript);
+    if (learned && learned.length) {
+      for (var li = 0; li < learned.length; li++) {
+        var lp = normalize(learned[li]);
+        if (!lp) continue;
+        if (t === lp) return { woke: true, rest: '', heardAs: lp };
+        if (t.indexOf(lp + ' ') === 0) return { woke: true, rest: t.slice(lp.length).trim(), heardAs: lp };
+      }
+    }
     var m = t.match(WAKE_RE);
     if (m) return { woke: true, rest: t.slice(m.index + m[0].length).trim() };
     // Fuzzy pass: look at 1-3 word windows near the start of the sentence.
@@ -503,6 +515,7 @@
     this.lastActivity = 0;
     this.pending = null; // follow-up question context
     this.history = [];   // [{role, content}] for the AI model
+    this.wakePhrases = opts.wakePhrases || []; // learned from the user's own voice
   }
 
   Session.prototype.tick = function (nowMs) {
@@ -521,7 +534,7 @@
     var text = String(transcript || '').trim();
 
     if (this.state === 'sleeping') {
-      var w = detectWake(text);
+      var w = detectWake(text, this.wakePhrases);
       if (!w.woke) return { state: 'sleeping', event: 'ignored', reply: null, timeout: to };
       this.state = 'active'; this.lastActivity = nowMs; this.pending = null; this.history = [];
       if (!w.rest) {
@@ -543,7 +556,7 @@
       return { state: 'sleeping', event: 'stop', intent: 'stop', reply: 'Session ended. Say Hey Balagee when you need me.' };
     }
     // saying the wake word again mid-session is harmless
-    var w2 = detectWake(text);
+    var w2 = detectWake(text, this.wakePhrases);
     if (w2.woke) {
       if (!w2.rest) return { state: 'active', event: 'wake', intent: 'wake', reply: "Yes, I'm here." };
       text = w2.rest;

@@ -52,6 +52,10 @@ class Engine(coreJs: String) {
         run("__s.contacts = JSON.parse(String(__c)); 'ok'", "__c" to json)
     }
 
+    fun setWakePhrases(json: String) {
+        run("__s.wakePhrases = JSON.parse(String(__w)); 'ok'", "__w" to json)
+    }
+
     fun state(): String = run("String(__s.state)")
     fun history(): String = run("JSON.stringify(__s.history)")
     fun addAiReply(text: String) { run("__s.addAiReply(String(__t)); 'ok'", "__t" to text) }

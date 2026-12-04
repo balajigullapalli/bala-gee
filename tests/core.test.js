@@ -327,3 +327,30 @@ test.describe('TC-D  Demo conversation script', () => {
     }
   });
 });
+
+// ───────────────────────── TC-L: wake phrases learned from the user's voice
+test.describe('TC-L  Learned wake phrases', () => {
+  test('learned phrase wakes the session', () => {
+    const s = new B.Session({ wakePhrases: ['yeah bali she'] });
+    assert.equal(s.hear('yeah bali she', NOW).event, 'wake');
+  });
+  test('learned phrase + command in one breath', () => {
+    const s = new B.Session({ wakePhrases: ['yeah bali she'] });
+    const r = s.hear('yeah bali she what time is it', NOW);
+    assert.equal(r.intent, 'time');
+  });
+  test('learned phrase must be at the start (no wake mid-sentence)', () => {
+    const s = new B.Session({ wakePhrases: ['bali she'] });
+    assert.equal(s.hear('i went to bali she said', NOW).event, 'ignored');
+  });
+  test('built-in wake words still work alongside learned ones', () => {
+    const s = new B.Session({ wakePhrases: ['yeah bali she'] });
+    assert.equal(s.hear('hey balaji', NOW).event, 'wake');
+  });
+  test('mid-session, learned phrase is harmless', () => {
+    const s = new B.Session({ wakePhrases: ['yeah bali she'] });
+    s.hear('yeah bali she', NOW);
+    assert.equal(s.hear('yeah bali she', NOW).intent, 'wake');
+    assert.equal(s.state, 'active');
+  });
+});
