@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Bala-Gee</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141821; --panel2: #1b2030; --line: #262c3d;
+    --text: #eef1f7; --muted: #8d95aa; --accent: #ffb547; --accent2: #ff7a45;
+    --ok: #4ade80; --blue: #6aa8ff; --danger: #ff6b6b;
+    --r: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { max-width: 520px; margin: 0 auto; height: 100%; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+  .logo { font-weight: 800; font-size: 22px; letter-spacing: -.02em; }
+  .logo span { color: var(--accent); }
+  .pron { color: var(--muted); font-size: 12px; margin-top: -2px; }
+  .pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 99px;
+    background: var(--panel2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+  .pill.listening { color: var(--blue); border-color: #2c4470; }
+  .pill.active { color: var(--ok); border-color: #255c3b; }
+  .pill.thinking, .pill.speaking { color: var(--accent); border-color: #6a4c1c; }
+  .iconbtn { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 6px; cursor: pointer; }
+
+  .stage { display: flex; flex-direction: column; align-items: center; padding: 8px 16px 4px; }
+  .orb { width: 150px; height: 150px; border-radius: 50%; border: 0; cursor: pointer; position: relative;
+    background: radial-gradient(circle at 35% 30%, #3a4155, #171b26 70%);
+    box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0,0,0,.5); transition: transform .2s; color: var(--text); }
+  .orb:active { transform: scale(.97); }
+  .orb .inner { position: absolute; inset: 22px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; font-size: 14px; text-align: center; padding: 10px; }
+  .orb.listening { background: radial-gradient(circle at 35% 30%, #2f4f86, #121a2c 70%); }
+  .orb.active { background: radial-gradient(circle at 35% 30%, var(--accent), var(--accent2) 60%, #6a2a12);
+    animation: pulse 1.8s ease-in-out infinite; color: #1a0f00; }
+  .orb.thinking { animation: spin 1.2s linear infinite; }
+  .orb.speaking { animation: pulse .6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,181,71,.45), 0 10px 40px rgba(0,0,0,.5);} 50% { box-shadow: 0 0 0 18px rgba(255,181,71,0), 0 10px 40px rgba(0,0,0,.5);} }
+  @keyframes spin { to { filter: hue-rotate(360deg); } }
+  .live { min-height: 24px; margin-top: 4px; color: var(--text); font-size: 15px; text-align: center; }
+  .live .note { color: var(--muted); font-size: 13px; }
+  .micstatus { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .micstatus.bad { color: var(--danger); }
+  .diag { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font: 12px/1.4 ui-monospace, monospace; color: var(--muted); max-height: 160px; overflow: auto; white-space: pre-wrap; }
+  .st-step { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 10px 0; }
+  .st-step h4 { margin: 0 0 4px; font-size: 15px; }
+  .st-step .say { font-size: 18px; font-weight: 700; color: var(--accent); margin: 6px 0; }
+  .st-step .res { font-size: 13px; color: var(--muted); white-space: pre-wrap; margin-top: 6px; }
+  .st-step .res.ok { color: var(--ok); } .st-step .res.bad { color: var(--danger); }
+  .st-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  #stReport { width: 100%; min-height: 160px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: 12px/1.4 ui-monospace, monospace; padding: 8px; }
+  .steps { margin: 6px 0 8px 18px; padding: 0; color: var(--muted); font-size: 13px; }
+  .steps a { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 13px; text-align: center; margin-top: 2px; }
+  .hint b { color: var(--text); }
+
+  .log { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 86%; padding: 9px 13px; border-radius: var(--r); font-size: 15px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.you { align-self: flex-end; background: #24304a; border-bottom-right-radius: 6px; }
+  .msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+  .msg.sys { align-self: center; background: none; color: var(--muted); font-size: 12px; padding: 2px; }
+  .msg .tag { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 2px; }
+  .action { align-self: flex-start; display: flex; gap: 8px; align-items: center; background: #1e2638; border: 1px solid #33405e;
+    color: var(--text); border-radius: 14px; padding: 10px 14px; font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; }
+  .action:hover { border-color: var(--blue); }
+
+  form.composer { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .composer input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 99px; padding: 12px 16px; font-size: 16px; outline: none; }
+  .composer input:focus { border-color: var(--accent); }
+  .composer button { background: var(--accent); color: #1a0f00; border: 0; border-radius: 99px; padding: 0 18px; font-weight: 700; cursor: pointer; }
+
+  dialog { width: min(520px, 100%); max-height: 90vh; margin: auto auto 0; border: 0; border-radius: 22px 22px 0 0; padding: 0; background: var(--panel); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .sheet { padding: 18px 18px 26px; }
+  .sheet h2 { margin: 0 0 4px; font-size: 18px; }
+  .sheet h3 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .sheet p.small { color: var(--muted); font-size: 13px; margin: 4px 0; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; }
+  #contacts .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+  #contacts .row button { grid-row: 1 / span 2; grid-column: 3; }
+  .row input, .sheet input[type=text], .sheet input[type=password], .sheet input[type=number], .sheet select {
+    flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 9px 10px; font-size: 14px; }
+  .row button, .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+  .btn.primary { background: var(--accent); color: #1a0f00; border: 0; font-weight: 700; }
+  label.toggle { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 6px 11px; font-size: 13px; color: var(--text); cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <div class="logo">Bala<span>-Gee</span></div>
+      <div class="pron">pronounced "Balaji"</div>
+    </div>
+    <div class="pill" id="pill">Off</div>
+    <button class="iconbtn" id="installBtn" hidden title="Install on this phone" style="font-size:13px;font-weight:700;color:var(--accent);border:1px solid #6a4c1c;border-radius:99px;padding:5px 10px">Install</button>
+    <button class="iconbtn" id="openSettings" aria-label="Settings" title="Settings">⚙</button>
+  </header>
+
+  <div class="stage">
+    <button class="orb" id="orb" aria-label="Start or stop Bala-Gee"><div class="inner" id="orbText">Tap to start</div></button>
+    <div class="micstatus" id="micStatus">🎤 Microphone off</div>
+    <div class="live" id="live"></div>
+    <div class="hint" id="hint">Tap the orb, then say <b>"Hey Balagee"</b>. Say <b>"stop session"</b> when done.</div>
+  </div>
+
+  <div class="log" id="log" aria-live="polite"></div>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <input id="typed" placeholder='Type, e.g. "Hey Balagee what time is it"' aria-label="Type a command">
+    <button type="submit">Send</button>
+  </form>
+</div>
+
+<dialog id="settings">
+  <div class="sheet">
+    <h2>Settings</h2>
+    <p class="small">Saved on this phone only.</p>
+
+    <button class="btn primary" id="openSelftest" type="button" style="width:100%;margin:8px 0 2px">📋 Phone self-test (2 minutes)</button>
+    <p class="small">Checks your phone, mic, speaker and AI, and makes a report to send to the developer.</p>
+
+    <h3>Try saying</h3>
+    <div class="chips" id="examples"></div>
+
+    <h3>Contacts</h3>
+    <p class="small">Bala-Gee calls, texts and emails these. Aliases: other names you use, like "amma".</p>
+    <div id="contacts"></div>
+    <button class="btn" id="addContact" type="button">+ Add contact</button>
+
+    <h3>Behaviour</h3>
+    <label class="toggle">Speak replies out loud <input type="checkbox" id="optVoice"></label>
+    <label class="toggle">Open apps automatically (if the phone allows) <input type="checkbox" id="optAuto"></label>
+    <label class="toggle">Sleep after silence (minutes, 0 = never)
+      <input type="number" id="optIdle" min="0" max="120" style="max-width:80px"></label>
+    <label class="toggle">Speech language
+      <select id="optLang" style="max-width:150px">
+        <option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option>
+      </select></label>
+
+    <h3 id="aiSection">AI brain (Claude)</h3>
+    <p class="small" id="aiStatus" style="min-height:3.2em">Checking…</p>
+    <ol class="steps">
+      <li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a> and sign in.</li>
+      <li>Add a little credit under <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">Billing</a> (needed for the key to work).</li>
+      <li>Tap <b>Create key</b>, copy it, paste it below, tap <b>Test AI</b>.</li>
+    </ol>
+    <div class="row">
+      <input type="password" id="optKey" placeholder="sk-ant-api03-…" autocomplete="off" aria-label="Anthropic API key">
+      <button type="button" id="testAi">Test AI</button>
+    </div>
+    <p class="small">The key is stored only on this phone and sent only to Anthropic.</p>
+
+    <h3>Microphone check</h3>
+    <p class="small">What the microphone is doing (newest first). Shows the exact reason if it can't hear you.</p>
+    <div class="diag" id="diagLog"></div>
+    <button class="btn" id="testMic" type="button" style="margin-top:8px">Test microphone</button>
+
+    <div style="display:flex; gap:8px; margin-top:18px">
+      <button class="btn primary" id="saveSettings" type="button">Save</button>
+      <button class="btn" id="closeSettings" type="button">Done</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="selftest">
+  <div class="sheet">
+    <h2>Phone self-test</h2>
+    <p class="small">Do the steps in order. Hold the phone normally and speak clearly. At the end, tap <b>Copy report</b> and paste it in the chat.</p>
+
+    <div class="st-step"><h4>1 · Phone check</h4>
+      <div class="res" id="st1">Checking…</div></div>
+
+    <div class="st-step"><h4>2 · Wake word</h4>
+      <p class="small">Tap Start, then say:</p><div class="say">"Hey Balagee"</div>
+      <div class="st-btns"><button class="btn primary" type="button" data-voice="2">Start</button></div>
+      <div class="res" id="st2"></div></div>
+
+    <div class="st-step"><h4>3 · Command</h4>
+      <p class="small">Tap Start, then say:</p><div class="say">"What time is it"</div>
+      <div class="st-btns"><button class="btn primary" type="button" data-voice="3">Start</button></div>
+      <div class="res" id="st3"></div></div>
+
+    <div class="st-step"><h4>4 · Wake word + command together</h4>
+      <p class="small">Tap Start, then say in one breath:</p><div class="say">"Hey Balagee, call mom"</div>
+      <div class="st-btns"><button class="btn primary" type="button" data-voice="4">Start</button></div>
+      <div class="res" id="st4"></div></div>
+
+    <div class="st-step"><h4>5 · Speaker</h4>
+      <p class="small">Tap Play. Did Bala-Gee speak?</p>
+      <div class="st-btns"><button class="btn primary" type="button" id="stPlay">Play</button>
+        <button class="btn" type="button" id="stHeardYes">I heard it</button><button class="btn" type="button" id="stHeardNo">Silent</button></div>
+      <div class="res" id="st5"></div></div>
+
+    <div class="st-step"><h4>6 · AI brain</h4>
+      <div class="st-btns"><button class="btn primary" type="button" id="stAi">Test AI</button></div>
+      <div class="res" id="st6"></div></div>
+
+    <div class="st-step"><h4>7 · Report</h4>
+      <textarea id="stReport" readonly></textarea>
+      <div class="st-btns"><button class="btn primary" type="button" id="stCopy">Copy report</button>
+        <button class="btn" type="button" id="stClose">Close</button></div>
+      <div class="res" id="st7"></div></div>
+  </div>
+</dialog>
+
+<script>
+/*
+ * Bala-Gee core engine
+ * --------------------
+ * Pure logic, no browser APIs: wake-word detection, the session state machine,
+ * intent parsing and phone-action building. Runs unchanged in Node (for tests)
+ * and in the browser (inlined into the app).
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BalaGee = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- helpers
+  function normalize(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[’']/g, "'")
+      .replace(/[^a-z0-9@:.\-+' ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Same transform as normalize() but keeps letter case (same length, so indexes line up).
+  function normalizeKeepCase(text) {
+    return String(text || '')
+      .replace(/[’']/g, "'")
+      .replace(/[^A-Za-z0-9@:.\-+' ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  var _cased = '';
+  function restoreCase(fragment) {
+    if (!fragment || !_cased) return fragment;
+    var i = _cased.toLowerCase().lastIndexOf(fragment);
+    return i >= 0 ? _cased.substr(i, fragment.length) : fragment;
+  }
+
+  function titleCase(s) {
+    return String(s).replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  var NUMBER_WORDS = {
+    zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
+    eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14,
+    fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+    thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, a: 1, an: 1, half: 0.5
+  };
+
+  // "twenty five" -> "25", "seven thirty" stays "seven thirty" -> "7 30"
+  function wordsToDigits(text) {
+    var tokens = text.split(' ');
+    var out = [];
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i];
+      var tens = { twenty: 20, thirty: 30, forty: 40, fifty: 50 }[t];
+      if (tens !== undefined && i + 1 < tokens.length) {
+        var unit = NUMBER_WORDS[tokens[i + 1].replace(/-/g, '')];
+        if (unit >= 1 && unit <= 9 && tokens[i + 1] !== 'a' && tokens[i + 1] !== 'an') {
+          out.push(String(tens + unit)); i++; continue;
+        }
+      }
+      var hy = t.match(/^(twenty|thirty|forty|fifty)-(one|two|three|four|five|six|seven|eight|nine)$/);
+      if (hy) { out.push(String(NUMBER_WORDS[hy[1]] + NUMBER_WORDS[hy[2]])); continue; }
+      if (NUMBER_WORDS[t] !== undefined && t !== 'a' && t !== 'an' && t !== 'half' && t !== 'oh') {
+        out.push(String(NUMBER_WORDS[t])); continue;
+      }
+      out.push(t);
+    }
+    return out.join(' ');
+  }
+
+  // ------------------------------------------------------------- wake word
+  // Speech recognisers hear "Balagee" in many ways. All of these count.
+  var WAKE_NAME = '(?:bala\\s?-?\\s?(?:gee|ghee|ji|jee|g|gi|gy|jii)|balaji|balagee|balajee|baalaji|baalagee|valaji|walaji|bala\\s?jay|bala\\s?gee)';
+  var WAKE_RE = new RegExp('(?:^|\\b)(?:(?:hey|hi|hay|hello|ok|okay|a)\\s+)?' + WAKE_NAME + '\\b[\\s,.!:]*', 'i');
+
+  // Sound-alike key: Android hears "Balagee" as Bologi, Valaji, Bala G, Baleji, Palaji, Bellagi...
+  // Collapse letters that sound alike so all of those become "balaji".
+  function soundKey(word) {
+    var w = String(word).toLowerCase().replace(/[^a-z]/g, '');
+    w = w.replace(/ph/g, 'f').replace(/ee|ea|ie|ey|ii/g, 'i').replace(/y$/, 'i').replace(/h/g, '')
+         .replace(/[pvw]/g, 'b').replace(/[gz]/g, 'j').replace(/[ckq]/g, 'k')
+         .replace(/oo|aa|[ou]/g, 'a').replace(/e/g, 'i');
+    return w.replace(/(.)\1+/g, '$1');
+  }
+  function editDistance(a, b) {
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) { d[i] = [i]; }
+    for (j = 1; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  var WAKE_KEY = 'balaji';
+  var CALL_WORDS = /^(?:hey|hi|hay|he|hello|ok|okay|a|o|oh|ay|hai)$/;
+
+  /**
+   * Returns {woke:boolean, rest:string, heardAs?:string} — rest is whatever followed the wake word.
+   * learned: phrases recorded when the user taught Bala-Gee their voice (how the phone's
+   * speech model hears *their* "Hey Balagee", e.g. "yeah bali she").
+   */
+  function detectWake(transcript, learned) {
+    var t = normalize(transcript);
+    if (learned && learned.length) {
+      for (var li = 0; li < learned.length; li++) {
+        var lp = normalize(learned[li]);
+        if (!lp) continue;
+        if (t === lp) return { woke: true, rest: '', heardAs: lp };
+        if (t.indexOf(lp + ' ') === 0) return { woke: true, rest: t.slice(lp.length).trim(), heardAs: lp };
+      }
+    }
+    var m = t.match(WAKE_RE);
+    if (m) return { woke: true, rest: t.slice(m.index + m[0].length).trim() };
+    // Fuzzy pass: look at 1-3 word windows near the start of the sentence.
+    var tokens = t.replace(/[.,!?:]/g, ' ').split(' ').filter(Boolean);
+    // Android often drops the last syllable: "Hey Bala" at the very start counts.
+    if (tokens.length >= 2 && CALL_WORDS.test(tokens[0]) && /^(?:bala|baala|balla)$/.test(tokens[1])) {
+      return { woke: true, rest: tokens.slice(2).join(' '), heardAs: tokens[1] };
+    }
+    for (var i = 0; i < Math.min(tokens.length, 4); i++) {
+      for (var n = 1; n <= 3 && i + n <= tokens.length; n++) {
+        var win = tokens.slice(i, i + n);
+        if (win.some(function (x) { return /\d/.test(x); })) continue;
+        var key = soundKey(win.join(''));
+        if (key.length < 4) continue;
+        var dist = editDistance(key, WAKE_KEY);
+        var called = i > 0 && CALL_WORDS.test(tokens[i - 1]);
+        // exact sound match anywhere at the start; one-letter-off only after "hey/hi/ok"
+        if (dist === 0 || (dist === 1 && called && key[0] === 'b')) {
+          return { woke: true, rest: tokens.slice(i + n).join(' '), heardAs: win.join(' ') };
+        }
+      }
+    }
+    return { woke: false, rest: '' };
+  }
+
+  // Phrases that end an active session.
+  var STOP_RE = /^(?:(?:ok|okay|hey|thanks|thank you)\s+)?(?:stop(?:\s+the)?\s+session|end(?:\s+the)?\s+session|close(?:\s+the)?\s+session|stop listening|go to sleep|sleep now|goodbye|good bye|bye(?:\s+bye)?|that'?s all|that is all|stop bala\s?gee|stop balaji|session (?:stop|end|over))(?:\s+(?:now|please|bala\s?gee|balaji|balagee))*\s*$/;
+
+  function isStopCommand(transcript) {
+    var t = normalize(transcript).replace(WAKE_RE, ' ').replace(/\s+/g, ' ').trim();
+    var full = normalize(transcript);
+    return STOP_RE.test(t) || STOP_RE.test(full);
+  }
+
+  // --------------------------------------------------------------- apps
+  var APPS = {
+    youtube:   { name: 'YouTube',   pkg: 'com.google.android.youtube', web: 'https://www.youtube.com' },
+    whatsapp:  { name: 'WhatsApp',  pkg: 'com.whatsapp',               web: 'https://web.whatsapp.com' },
+    instagram: { name: 'Instagram', pkg: 'com.instagram.android',      web: 'https://www.instagram.com' },
+    gmail:     { name: 'Gmail',     pkg: 'com.google.android.gm',      web: 'https://mail.google.com' },
+    maps:      { name: 'Google Maps', pkg: 'com.google.android.apps.maps', web: 'https://maps.google.com' },
+    chrome:    { name: 'Chrome',    pkg: 'com.android.chrome',         web: 'https://www.google.com' },
+    spotify:   { name: 'Spotify',   pkg: 'com.spotify.music',          web: 'https://open.spotify.com' },
+    camera:    { name: 'Camera',    action: 'android.media.action.STILL_IMAGE_CAMERA' },
+    settings:  { name: 'Settings',  action: 'android.settings.SETTINGS' },
+    calculator:{ name: 'Calculator', pkg: 'com.google.android.calculator' },
+    clock:     { name: 'Clock',     action: 'android.intent.action.SHOW_ALARMS' },
+    photos:    { name: 'Google Photos', pkg: 'com.google.android.apps.photos', web: 'https://photos.google.com' },
+    telegram:  { name: 'Telegram',  pkg: 'org.telegram.messenger',     web: 'https://web.telegram.org' },
+    linkedin:  { name: 'LinkedIn',  pkg: 'com.linkedin.android',       web: 'https://www.linkedin.com' },
+    facebook:  { name: 'Facebook',  pkg: 'com.facebook.katana',        web: 'https://www.facebook.com' },
+    phone:     { name: 'Phone',     url: 'tel:' },
+    dialer:    { name: 'Phone',     url: 'tel:' },
+    messages:  { name: 'Messages',  url: 'sms:' }
+  };
+  var APP_ALIASES = {
+    'you tube': 'youtube', 'whats app': 'whatsapp', "what's app": 'whatsapp', 'whatsapp': 'whatsapp',
+    'insta': 'instagram', 'google maps': 'maps', 'map': 'maps', 'mail': 'gmail', 'email': 'gmail',
+    'browser': 'chrome', 'google chrome': 'chrome', 'calc': 'calculator', 'alarm': 'clock', 'alarms': 'clock',
+    'gallery': 'photos', 'google photos': 'photos', 'music': 'spotify', 'sms': 'messages', 'text messages': 'messages',
+    'fb': 'facebook', 'phone app': 'phone'
+  };
+
+  function appIntentUrl(app) {
+    if (app.url) return app.url;
+    if (app.action) return 'intent:#Intent;action=' + app.action + ';end';
+    var fb = app.web ? ';S.browser_fallback_url=' + encodeURIComponent(app.web) : '';
+    return 'intent://#Intent;package=' + app.pkg + fb + ';end';
+  }
+
+  function findApp(name) {
+    var full = normalize(name).replace(/^(?:the|my)\s+/, '').trim();
+    var n = APP_ALIASES[full] ? full : full.replace(/\s+app$/, '').trim();
+    var key = APP_ALIASES[n] || n.replace(/\s+/g, '');
+    if (APPS[key]) return { key: key, app: APPS[key] };
+    return null;
+  }
+
+  // ------------------------------------------------------------ contacts
+  function findContact(name, contacts) {
+    var n = normalize(name).replace(/^(?:my|the)\s+/, '').trim();
+    if (!n || !contacts) return null;
+    for (var i = 0; i < contacts.length; i++) {
+      var c = contacts[i];
+      var names = [c.name].concat(c.aliases || []).map(normalize);
+      if (names.indexOf(n) !== -1) return c;
+    }
+    // first-name / partial match
+    for (var j = 0; j < contacts.length; j++) {
+      var cn = normalize(contacts[j].name);
+      if (cn.split(' ')[0] === n || cn.indexOf(n) === 0) return contacts[j];
+    }
+    return null;
+  }
+
+  function digitsOnly(s) { return String(s).replace(/[^\d+]/g, ''); }
+
+  function looksLikeNumber(s) {
+    var d = digitsOnly(wordsToDigits(normalize(s)).replace(/\s+/g, ''));
+    return d.replace(/\+/g, '').length >= 3 && /^[\d+\s\-()]+$/.test(wordsToDigits(normalize(s)));
+  }
+
+  // Spoken email: "ravi dot kumar at gmail dot com" -> ravi.kumar@gmail.com
+  function spokenToEmail(s) {
+    var t = normalize(s)
+      .replace(/\s+at the rate( of)?\s+/g, '@')
+      .replace(/\s+at\s+/g, '@')
+      .replace(/\s+dot\s+/g, '.')
+      .replace(/\s+underscore\s+/g, '_')
+      .replace(/\s+(dash|hyphen)\s+/g, '-');
+    t = t.replace(/\s*@\s*/g, '@').replace(/\s*\.\s*/g, '.');
+    var m = t.match(/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/);
+    return m ? m[0] : null;
+  }
+
+  // --------------------------------------------------------------- time
+  function parseClock(text) {
+    // returns {h24, m, label} or null
+    var t = wordsToDigits(normalize(text))
+      .replace(/\bo'?\s?clock\b/g, '')
+      .replace(/\ba\.?\s?m\.?(?=\s|$)/g, 'am')
+      .replace(/\bp\.?\s?m\.?(?=\s|$)/g, 'pm')
+      .replace(/\s+/g, ' ').trim();
+    var m, h, min = 0, mer = null;
+    if ((m = t.match(/\bhalf past (\d{1,2})\b(?:\s*(am|pm))?/))) { h = +m[1]; min = 30; mer = m[2] || null; }
+    else if ((m = t.match(/\bquarter past (\d{1,2})\b(?:\s*(am|pm))?/))) { h = +m[1]; min = 15; mer = m[2] || null; }
+    else if ((m = t.match(/\bquarter to (\d{1,2})\b(?:\s*(am|pm))?/))) { h = (+m[1] + 11) % 12 || 12; min = 45; mer = m[2] || null; }
+    else if ((m = t.match(/\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b/))) { h = +m[1]; min = +m[2]; mer = m[3] || null; }
+    else if ((m = t.match(/\b(\d{1,2})\s+(\d{2})\s*(am|pm)\b/))) { h = +m[1]; min = +m[2]; mer = m[3]; }
+    else if ((m = t.match(/\b(\d{1,2})(\d{2})\s*(am|pm)\b/))) { h = +m[1]; min = +m[2]; mer = m[3]; }
+    else if ((m = t.match(/\b(\d{1,2})\s*(am|pm)\b/))) { h = +m[1]; mer = m[2]; }
+    else if ((m = t.match(/\b(?:at|for|to)\s+(\d{1,2})\s+(\d{2})\b/))) { h = +m[1]; min = +m[2]; }
+    else if ((m = t.match(/\b(?:at|for|to)\s+(\d{1,2})\b/))) { h = +m[1]; }
+    else return null;
+    if (/\b(in the morning|morning)\b/.test(t) && !mer) mer = 'am';
+    if (/\b(in the evening|evening|at night|tonight|in the afternoon|afternoon)\b/.test(t) && !mer) mer = 'pm';
+    if (h > 23 || min > 59) return null;
+    var h24 = h;
+    if (mer === 'pm' && h < 12) h24 = h + 12;
+    if (mer === 'am' && h === 12) h24 = 0;
+    var h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return { h24: h24, m: min, label: h12 + ':' + pad2(min) + ' ' + (h24 < 12 ? 'AM' : 'PM') };
+  }
+
+  function parseDuration(text) {
+    var t = wordsToDigits(normalize(text))
+      .replace(/\b(\d+) and a half (hours?|minutes?|seconds?)\b/g, function (_, n, u) { return (+n + 0.5) + ' ' + u; })
+      .replace(/\b(?:an?|1) (hour|minute) and a half\b/g, '1.5 $1s')
+      .replace(/\band a half\b/g, 'and half');
+    var total = 0, found = false, m;
+    var re = /(\d+(?:\.\d+)?|a|an|half(?: an?)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g;
+    while ((m = re.exec(t))) {
+      var v = /^half/.test(m[1]) ? 0.5 : (m[1] === 'a' || m[1] === 'an') ? 1 : parseFloat(m[1]);
+      var u = m[2][0];
+      total += v * (u === 'h' ? 3600 : u === 'm' ? 60 : 1); found = true;
+    }
+    if (/(hours?|minutes?)\s+and half\b/.test(t)) {
+      var mu = t.match(/(hours?|minutes?)\s+and half\b/)[1][0];
+      total += mu === 'h' ? 1800 : 30; found = true;
+    }
+    return found ? Math.round(total) : null;
+  }
+
+  function formatDuration(sec) {
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60, parts = [];
+    if (h) parts.push(h + (h === 1 ? ' hour' : ' hours'));
+    if (m) parts.push(m + (m === 1 ? ' minute' : ' minutes'));
+    if (s) parts.push(s + (s === 1 ? ' second' : ' seconds'));
+    return parts.join(' ') || '0 seconds';
+  }
+
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  function formatTime(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    return (h % 12 || 12) + ':' + pad2(m) + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+  function formatDate(d) {
+    return DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  }
+
+  // ------------------------------------------------------------- intents
+  function stripPolite(t) {
+    return t.replace(/^(?:(?:can|could|would|will) you(?: please)?|please|kindly|i want to|i want you to|i'd like to|let's|go ahead and|just)\s+/g, '')
+            .replace(/\s+(?:please|for me|now)$/g, '')
+            .trim();
+  }
+
+  /**
+   * parseIntent(text, ctx) -> {intent, reply, action?, data?}
+   * ctx: {now: Date, contacts: [{name, phone, email, aliases}]}
+   * intent 'ai' means: hand this to the AI model.
+   */
+  function parseIntent(raw, ctx) {
+    ctx = ctx || {};
+    var now = ctx.now || new Date();
+    var contacts = ctx.contacts || [];
+    _cased = normalizeKeepCase(raw);
+    var t = stripPolite(stripPolite(normalize(raw)));
+    var m;
+
+    if (!t) return { intent: 'empty', reply: '' };
+
+    // ---- help
+    if (/^(?:what can you do|help|what are your (?:skills|features)|how can you help(?: me)?)\??$/.test(t)) {
+      return { intent: 'help', reply: 'I can tell the time and date, set alarms and timers, call or message your contacts, send emails, open apps, search the web, give directions, and answer any question. Say "stop session" when you are done.' };
+    }
+
+    // ---- time
+    if (/\b(?:what(?:'s| is)? the time|what time is it|time (?:is it )?now|current time|tell me the time|time please|what(?:'s| is) time)\b/.test(t) || t === 'time') {
+      return { intent: 'time', reply: 'It is ' + formatTime(now) + '.' };
+    }
+
+    // ---- date / day
+    if (/\b(?:what(?:'s| is)? (?:the )?date|today'?s date|what day is (?:it|today)|which day is (?:it|today)|what is today|what(?:'s| is) today|day today|date today)\b/.test(t)) {
+      return { intent: 'date', reply: 'Today is ' + formatDate(now) + '.' };
+    }
+
+    // ---- timer (before alarm: "set a timer for 5 minutes")
+    if (/\btimer\b/.test(t) || /^(?:count ?down|remind me in)\b/.test(t)) {
+      var secs = parseDuration(t);
+      if (!secs) return { intent: 'timer', reply: 'For how long should I set the timer?', needs: 'duration' };
+      return {
+        intent: 'timer',
+        reply: 'Timer set for ' + formatDuration(secs) + '.',
+        data: { seconds: secs },
+        action: {
+          type: 'timer', label: 'Start ' + formatDuration(secs) + ' timer in Clock',
+          url: 'intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=' + secs + ';B.android.intent.extra.alarm.SKIP_UI=true;end'
+        }
+      };
+    }
+
+    // ---- alarm
+    if (/\b(?:alarm|wake me(?: up)?)\b/.test(t)) {
+      if (/\b(?:show|list|open|see) (?:my )?alarms?\b/.test(t)) {
+        return { intent: 'open_app', reply: 'Opening your alarms.', action: { type: 'open_app', label: 'Open Clock', url: appIntentUrl(APPS.clock) } };
+      }
+      var clock = parseClock(t);
+      var inSecs = /\bin\s/.test(t) ? parseDuration(t) : null;
+      if (!clock && inSecs) {
+        var when = new Date(now.getTime() + inSecs * 1000);
+        clock = { h24: when.getHours(), m: when.getMinutes(), label: formatTime(when) };
+      }
+      if (!clock) return { intent: 'alarm', reply: 'What time should I set the alarm for?', needs: 'time' };
+      var labelM = t.match(/\b(?:for|to|called|labell?ed|named) ((?!\d)[a-z][a-z ]{2,30})$/);
+      var label = labelM && !/\b(am|pm|morning|evening|night|tomorrow|today)\b/.test(labelM[1]) ? labelM[1] : 'Bala-Gee alarm';
+      return {
+        intent: 'alarm',
+        reply: 'Alarm set for ' + clock.label + '.',
+        data: { hour: clock.h24, minute: clock.m, label: label },
+        action: {
+          type: 'alarm', label: 'Set ' + clock.label + ' alarm in Clock',
+          url: 'intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=' + clock.h24 +
+               ';i.android.intent.extra.alarm.MINUTES=' + clock.m + ';S.android.intent.extra.alarm.MESSAGE=' + encodeURIComponent(label) +
+               ';B.android.intent.extra.alarm.SKIP_UI=true;end'
+        }
+      };
+    }
+
+    // ---- WhatsApp message
+    if ((m = t.match(/^(?:send (?:a )?)?(?:whats ?app|what's app)(?: (?:message|msg))?(?: to)? (.+?)(?: (?:saying|that|says|with|message) (.+))?$/)) ||
+        (m = t.match(/^(?:send (?:a )?)?message (?:to )?(.+?) on whats ?app(?: (?:saying|that|says) (.+))?$/))) {
+      return messageIntent('whatsapp', m[1], m[2], contacts);
+    }
+
+    // ---- SMS
+    if ((m = t.match(/^(?:send (?:an? )?)?(?:text|sms|message|msg)(?: message)?(?: to)? (.+?)(?: (?:saying|that|says|with the message|message) (.+))?$/)) ||
+        (m = t.match(/^(?:tell) (.+?) (?:that) (.+)$/))) {
+      return messageIntent('sms', m[1], m[2], contacts);
+    }
+
+    // ---- email
+    if (/\b(?:e-?mail|mail)\b/.test(t) && /\b(?:send|write|compose|email|e-mail|mail)\b/.test(t) && !/^open\b/.test(t)) {
+      return emailIntent(t, contacts);
+    }
+
+    // ---- call
+    if ((m = t.match(/^(?:call|phone|dial|ring|make a call to|place a call to|give a call to|video call)\s+(.+)$/)) ||
+        (m = t.match(/^(?:give)\s+(.+?)\s+a (?:call|ring)$/))) {
+      var who = m[1].replace(/\s+(?:on (?:the )?phone|on mobile|now|please)$/, '').trim();
+      if (looksLikeNumber(who)) {
+        var num = digitsOnly(wordsToDigits(who).replace(/\s+/g, ''));
+        return { intent: 'call', reply: 'Calling ' + num.split('').join(' ') + '.', data: { number: num },
+                 action: { type: 'call', label: 'Call ' + num, url: 'tel:' + num } };
+      }
+      var c = findContact(who, contacts);
+      if (!c || !c.phone) return { intent: 'call', reply: "I don't have a number for " + titleCase(who) + '. Add it under Contacts and try again.', needs: 'contact', data: { name: who } };
+      return { intent: 'call', reply: 'Calling ' + c.name + '.', data: { contact: c.name, number: digitsOnly(c.phone) },
+               action: { type: 'call', label: 'Call ' + c.name, url: 'tel:' + digitsOnly(c.phone) } };
+    }
+
+    // ---- play music / video
+    if ((m = t.match(/^play (.+?)(?: on (youtube|spotify|you tube))?$/))) {
+      var q = m[1], where = (m[2] || 'youtube').replace(' ', '');
+      var url = where === 'spotify' ? 'https://open.spotify.com/search/' + encodeURIComponent(q)
+                                    : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+      return { intent: 'play', reply: 'Playing ' + q + ' on ' + (where === 'spotify' ? 'Spotify' : 'YouTube') + '.', data: { query: q },
+               action: { type: 'open_url', label: 'Play on ' + (where === 'spotify' ? 'Spotify' : 'YouTube'), url: url } };
+    }
+
+    // ---- directions
+    if ((m = t.match(/^(?:navigate|take me|directions|give me directions|show (?:me )?(?:the )?(?:way|route)|how do i (?:get|go)) (?:to )?(.+)$/))) {
+      var dest = m[1].replace(/^to\s+/, '');
+      return { intent: 'navigate', reply: 'Getting directions to ' + dest + '.', data: { destination: dest },
+               action: { type: 'open_url', label: 'Directions to ' + titleCase(dest), url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) } };
+    }
+
+    // ---- open app
+    if ((m = t.match(/^(?:open|launch|start|run|go to)\s+(.+)$/))) {
+      var found = findApp(m[1]);
+      if (found) return { intent: 'open_app', reply: 'Opening ' + found.app.name + '.', data: { app: found.key },
+                          action: { type: 'open_app', label: 'Open ' + found.app.name, url: appIntentUrl(found.app) } };
+      if (/^[a-z0-9\-]+\.(?:com|in|org|net|io|ai|dev|co)(?:\/.*)?$/.test(m[1].replace(/\s+dot\s+/g, '.').replace(/\s/g, ''))) {
+        var site = m[1].replace(/\s+dot\s+/g, '.').replace(/\s/g, '');
+        return { intent: 'open_url', reply: 'Opening ' + site + '.', action: { type: 'open_url', label: 'Open ' + site, url: 'https://' + site } };
+      }
+      return { intent: 'open_app', reply: "I don't know the app " + titleCase(m[1]) + ' yet.', needs: 'app', data: { app: m[1] } };
+    }
+
+    // ---- web search
+    if ((m = t.match(/^(?:search(?: the web| google| online)?(?: for)?|google|look up|find(?: me)?(?: on the web)?)\s+(.+)$/))) {
+      return { intent: 'search', reply: 'Searching for ' + m[1] + '.', data: { query: m[1] },
+               action: { type: 'open_url', label: 'Search: ' + m[1], url: 'https://www.google.com/search?q=' + encodeURIComponent(m[1]) } };
+    }
+
+    // ---- greetings that don't need the model
+    if (/^(?:hi|hello|hey|good (?:morning|afternoon|evening))$/.test(t)) {
+      return { intent: 'greet', reply: 'Hello! What can I do for you?' };
+    }
+    if (/^(?:thanks|thank you|thank you so much|thanks a lot)$/.test(t)) {
+      return { intent: 'thanks', reply: "You're welcome. Anything else?" };
+    }
+
+    // ---- everything else -> AI model
+    return { intent: 'ai', reply: null, data: { prompt: String(raw).trim() } };
+  }
+
+  function messageIntent(kind, who, body, contacts) {
+    who = who.trim();
+    body = restoreCase((body || '').trim());
+    var number = null, name = who;
+    if (looksLikeNumber(who)) number = digitsOnly(wordsToDigits(who).replace(/\s+/g, ''));
+    else {
+      var c = findContact(who, contacts);
+      if (!c || !c.phone) return { intent: kind, reply: "I don't have a number for " + titleCase(who) + '. Add it under Contacts.', needs: 'contact', data: { name: who } };
+      number = digitsOnly(c.phone); name = c.name;
+    }
+    if (!body) return { intent: kind, reply: 'What should the message to ' + name + ' say?', needs: 'body', data: { to: name, number: number } };
+    var url = kind === 'whatsapp'
+      ? 'https://wa.me/' + number.replace(/^\+/, '') + '?text=' + encodeURIComponent(body)
+      : 'sms:' + number + '?body=' + encodeURIComponent(body);
+    var app = kind === 'whatsapp' ? 'WhatsApp' : 'text';
+    return { intent: kind, reply: 'Opening a ' + app + ' to ' + name + ' saying: ' + body + '. Tap send to confirm.',
+             data: { to: name, number: number, body: body },
+             action: { type: kind, label: 'Send ' + (kind === 'whatsapp' ? 'WhatsApp' : 'SMS') + ' to ' + name, url: url } };
+  }
+
+  function emailIntent(t, contacts) {
+    var to = null, toName = null, subject = '', body = '';
+    var sm = t.match(/\b(?:subject|titled|with the subject)\s+(.+?)(?=\s+(?:saying|that says|body|message|and say)\b|$)/);
+    if (sm) subject = sm[1];
+    var bm = t.match(/\b(?:saying|that says|body|message|and say|telling (?:him|her|them))\s+(.+)$/);
+    if (bm) body = bm[1];
+    var am = t.match(/\babout\s+(.+?)(?=\s+(?:saying|that says|body|message)\b|$)/);
+    if (!subject && am) subject = am[1];
+
+    var head = t.replace(/\b(?:subject|titled|with the subject|about)\b.*$/, '').replace(/\b(?:saying|that says|body|message|and say)\b.*$/, '');
+    var em = spokenToEmail(head) || spokenToEmail(t);
+    if (em) { to = em; toName = em; }
+    else {
+      var wm = head.match(/\bto\s+(.+?)\s*$/) || head.match(/^(?:e-?mail|mail)\s+(.+?)\s*$/);
+      if (wm) {
+        var c = findContact(wm[1], contacts);
+        if (c && c.email) { to = c.email; toName = c.name; }
+        else return { intent: 'email', reply: "I don't have an email address for " + titleCase(wm[1]) + '. Add it under Contacts, or say the full address.', needs: 'contact', data: { name: wm[1] } };
+      }
+    }
+    if (!to) return { intent: 'email', reply: 'Who should I send the email to?', needs: 'recipient' };
+    subject = restoreCase(subject); body = restoreCase(body);
+    if (!subject && body) subject = body.split(' ').slice(0, 6).join(' ');
+    var url = 'mailto:' + to + '?subject=' + encodeURIComponent(subject ? subject.charAt(0).toUpperCase() + subject.slice(1) : 'Message from Bala-Gee') + '&body=' + encodeURIComponent(body);
+    return { intent: 'email', reply: 'Drafting an email to ' + toName + (subject ? ' about ' + subject : '') + '. Tap send to confirm.',
+             data: { to: to, subject: subject, body: body },
+             action: { type: 'email', label: 'Send email to ' + toName, url: url } };
+  }
+
+  // ------------------------------------------------------ session machine
+  /**
+   * Session: the conversation loop.
+   *   sleeping --"Hey Balagee"--> active --"stop session"--> sleeping
+   * While active, every utterance is a command; no wake word needed.
+   * idleTimeoutMs: 0 = stay active until told to stop (default).
+   */
+  function Session(opts) {
+    opts = opts || {};
+    this.state = 'sleeping';
+    this.contacts = opts.contacts || [];
+    this.idleTimeoutMs = opts.idleTimeoutMs || 0;
+    this.lastActivity = 0;
+    this.pending = null; // follow-up question context
+    this.history = [];   // [{role, content}] for the AI model
+    this.wakePhrases = opts.wakePhrases || []; // learned from the user's own voice
+  }
+
+  Session.prototype.tick = function (nowMs) {
+    if (this.state === 'active' && this.idleTimeoutMs && nowMs - this.lastActivity > this.idleTimeoutMs) {
+      this.state = 'sleeping'; this.pending = null;
+      return { event: 'timeout', reply: 'Going to sleep. Say Hey Balagee when you need me.' };
+    }
+    return null;
+  };
+
+  /** Feed one final transcript. Returns {state, event, intent, reply, action, ai}. */
+  Session.prototype.hear = function (transcript, now) {
+    now = now || new Date();
+    var nowMs = now.getTime();
+    var to = this.tick(nowMs);
+    var text = String(transcript || '').trim();
+
+    if (this.state === 'sleeping') {
+      var w = detectWake(text, this.wakePhrases);
+      if (!w.woke) return { state: 'sleeping', event: 'ignored', reply: null, timeout: to };
+      this.state = 'active'; this.lastActivity = nowMs; this.pending = null; this.history = [];
+      if (!w.rest) {
+        return { state: 'active', event: 'wake', reply: "Hi! I'm listening.", intent: 'wake' };
+      }
+      if (isStopCommand(w.rest)) {
+        this.state = 'sleeping';
+        return { state: 'sleeping', event: 'stop', intent: 'stop', reply: 'Okay, going back to sleep.' };
+      }
+      var r0 = this._command(w.rest, now);
+      r0.event = 'wake+command';
+      return r0;
+    }
+
+    // active
+    this.lastActivity = nowMs;
+    if (isStopCommand(text)) {
+      this.state = 'sleeping'; this.pending = null; this.history = [];
+      return { state: 'sleeping', event: 'stop', intent: 'stop', reply: 'Session ended. Say Hey Balagee when you need me.' };
+    }
+    // saying the wake word again mid-session is harmless
+    var w2 = detectWake(text, this.wakePhrases);
+    if (w2.woke) {
+      if (!w2.rest) return { state: 'active', event: 'wake', intent: 'wake', reply: "Yes, I'm here." };
+      text = w2.rest;
+    }
+    return this._command(text, now);
+  };
+
+  Session.prototype._command = function (text, now) {
+    // follow-up answers ("What time should I set the alarm for?" -> "7 am")
+    if (this.pending) {
+      var p = this.pending; this.pending = null;
+      var cancel = /^(?:cancel|never ?mind|forget it|no)$/.test(normalize(text));
+      if (cancel) return { state: this.state, event: 'command', intent: 'cancel', reply: 'Okay, cancelled.' };
+      if (p.needs === 'time') text = 'set an alarm for ' + text;
+      else if (p.needs === 'duration') text = 'set a timer for ' + text;
+      else if (p.needs === 'body' && p.intent === 'sms') text = 'text ' + p.data.to + ' saying ' + text;
+      else if (p.needs === 'body' && p.intent === 'whatsapp') text = 'whatsapp ' + p.data.to + ' saying ' + text;
+      else if (p.needs === 'recipient') text = 'send an email to ' + text;
+    }
+    var r = parseIntent(text, { now: now, contacts: this.contacts });
+    if (r.needs && ['time', 'duration', 'body', 'recipient'].indexOf(r.needs) !== -1) this.pending = r;
+    var out = { state: this.state, event: 'command', intent: r.intent, reply: r.reply, action: r.action || null, data: r.data || null };
+    if (r.intent === 'ai') { out.ai = true; this.history.push({ role: 'user', content: text }); }
+    return out;
+  };
+
+  /** Record the AI's answer so the next question has context. */
+  Session.prototype.addAiReply = function (text) {
+    this.history.push({ role: 'assistant', content: text });
+    if (this.history.length > 20) this.history = this.history.slice(-20);
+  };
+
+  var SYSTEM_PROMPT =
+    'You are Bala-Gee (pronounced Balaji), a friendly voice assistant on the user\'s phone. ' +
+    'Your answer will be spoken aloud: reply in 1 to 3 short sentences, plain words, no markdown, no lists, no emojis. ' +
+    'If the user asks for a phone action you cannot do, say which command to use (for example: "set an alarm for 7 am", "call Mom", "open YouTube").';
+
+  return {
+    normalize: normalize,
+    wordsToDigits: wordsToDigits,
+    detectWake: detectWake,
+    soundKey: soundKey,
+    isStopCommand: isStopCommand,
+    parseIntent: parseIntent,
+    parseClock: parseClock,
+    parseDuration: parseDuration,
+    formatDuration: formatDuration,
+    formatTime: formatTime,
+    formatDate: formatDate,
+    spokenToEmail: spokenToEmail,
+    findContact: findContact,
+    findApp: findApp,
+    APPS: APPS,
+    Session: Session,
+    SYSTEM_PROMPT: SYSTEM_PROMPT
+  };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var B = window.BalaGee;
+  var embedded = window.top !== window;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------------------------------------------------------------- storage
+  function load(key, dflt) { try { var v = localStorage.getItem('balagee.' + key); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; } }
+  function save(key, v) { try { localStorage.setItem('balagee.' + key, JSON.stringify(v)); } catch (e) {} }
+
+  var DEFAULT_CONTACTS = [
+    { name: 'Mom', phone: '+91 90000 00001', email: '', aliases: ['amma', 'mother'] },
+    { name: 'Dad', phone: '+91 90000 00002', email: '', aliases: ['nanna', 'father'] }
+  ];
+  var settings = Object.assign({ voice: true, auto: true, idleMin: 0, lang: 'en-IN', key: '' }, load('settings', {}));
+  var contacts = load('contacts', DEFAULT_CONTACTS);
+
+  var session = new B.Session({ contacts: contacts, idleTimeoutMs: settings.idleMin * 60000 });
+
+  // --------------------------------------------------------------- UI state
+  var running = false;     // user switched the listener on
+  var busy = false;        // thinking or speaking
+  function setUi(mode) {
+    // mode: off | listening | active | thinking | speaking
+    var pill = $('pill'), orb = $('orb');
+    pill.className = 'pill ' + mode; orb.className = 'orb ' + mode;
+    var text = { off: 'Off', listening: 'Waiting for "Hey Balagee"', active: 'Session active', thinking: 'Thinking…', speaking: 'Speaking…' }[mode];
+    pill.textContent = text;
+    $('orbText').textContent = { off: 'Tap to start', listening: 'Say "Hey Balagee"', active: 'Listening…', thinking: '…', speaking: '♪' }[mode];
+  }
+  function refreshUi() {
+    if (busy) return;
+    if (!running && session.state === 'sleeping') setUi('off');
+    else setUi(session.state === 'active' ? 'active' : 'listening');
+  }
+
+  function addMsg(who, text, tag) {
+    var d = document.createElement('div');
+    d.className = 'msg ' + who;
+    if (tag) { var t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; d.appendChild(t); }
+    d.appendChild(document.createTextNode(text));
+    $('log').appendChild(d); $('log').scrollTop = 1e9;
+    return d;
+  }
+  var ICON = { call: '📞', sms: '💬', whatsapp: '🟢', email: '✉️', alarm: '⏰', timer: '⏱', open_app: '📱', open_url: '🔗' };
+  function addAction(a) {
+    var el = document.createElement('a');
+    el.className = 'action'; el.href = a.url; el.target = '_blank'; el.rel = 'noopener';
+    el.textContent = (ICON[a.type] || '▶') + '  ' + a.label;
+    el.dataset.type = a.type;
+    $('log').appendChild(el); $('log').scrollTop = 1e9;
+    return el;
+  }
+
+  // --------------------------------------------------------- text-to-speech
+  var ttsCap = null;
+  function pickVoice() {
+    try {
+      var vs = speechSynthesis.getVoices();
+      return vs.find(function (v) { return v.lang === settings.lang; }) || vs.find(function (v) { return /^en/.test(v.lang); }) || null;
+    } catch (e) { return null; }
+  }
+  function speak(text) {
+    if (!settings.voice || !text) return Promise.resolve();
+    lastSpoken = { text: text, at: Date.now() };
+    busy = true; setUi('speaking'); pauseEars();
+    var done = function () { busy = false; refreshUi(); resumeEars(); };
+    return new Promise(function (resolve) {
+      var called = false;
+      var finish = function () { if (called) return; called = true; done(); resolve(); };
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        try {
+          speechSynthesis.cancel();
+          var u = new SpeechSynthesisUtterance(text);
+          var v = pickVoice(); if (v) u.voice = v;
+          u.lang = settings.lang; u.rate = 1.03;
+          u.onend = finish; u.onerror = finish;
+          speechSynthesis.speak(u);
+          setTimeout(finish, Math.min(20000, 1500 + text.length * 90)); // safety net
+          return;
+        } catch (e) { /* fall through */ }
+      }
+      if (ttsCap) { ttsCap.speak(text).catch(function () {}).then(finish); return; }
+      finish();
+    }).then(function () {});
+  }
+
+  // ------------------------------------------------------------ the ears
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var IS_ANDROID = /Android/i.test(navigator.userAgent);
+  var rec = null, dictation = null, earsPaused = false, restartTimer = null;
+  var engine = 'none', quickEnds = 0, lastStartAt = 0, gotAudio = false, netErrors = 0;
+  var diag = [];
+  function logMic(ev) {
+    var line = new Date().toLocaleTimeString() + '  ' + ev;
+    diag.push(line); if (diag.length > 40) diag.shift();
+    var box = $('diagLog'); if (box) box.textContent = diag.slice().reverse().join('\n');
+  }
+  function micStatus(text, bad) {
+    var el = $('micStatus'); el.textContent = text; el.className = 'micstatus' + (bad ? ' bad' : '');
+  }
+  var heardTimer = null;
+  function showHeard(text, note) {
+    var el = $('live');
+    el.textContent = '';
+    var q = document.createElement('span'); q.textContent = 'Heard: “' + text + '”';
+    el.appendChild(q);
+    if (note) { var n = document.createElement('span'); n.className = 'note'; n.textContent = '  ' + note; el.appendChild(n); }
+    clearTimeout(heardTimer); heardTimer = setTimeout(function () { el.textContent = ''; }, 6000);
+  }
+
+  var MIC_ERRORS = {
+    'not-allowed': 'Microphone permission is blocked. In Chrome tap ⋮ → Settings → Site settings → Microphone, allow this site (or for the installed app: long-press the Bala-Gee icon → App info → Permissions → Microphone → Allow). Then tap the orb again.',
+    'service-not-allowed': 'This browser does not allow speech recognition. Open Bala-Gee in Google Chrome (not Samsung Internet) and make sure the Google app is installed and up to date.',
+    'audio-capture': 'No microphone found, or another app is using it (a call, a recorder, Bixby, Google Assistant). Close that app and tap the orb again.',
+    'language-not-supported': 'Your phone cannot recognise this speech language. Change "Speech language" in ⚙ Settings to English (US).',
+    'network': 'Speech recognition needs internet (Chrome sends audio to Google to turn it into text). Check your connection.'
+  };
+
+  function makeRec() {
+    var r = new SR();
+    r.lang = settings.lang;
+    // Android Chrome's "continuous" mode is unreliable (repeats or stops silently), so on Android
+    // we listen one sentence at a time and immediately start again — the user never notices.
+    r.continuous = !IS_ANDROID;
+    r.interimResults = true; r.maxAlternatives = 1;
+    r.onstart = function () { lastStartAt = Date.now(); gotAudio = false; logMic('mic started'); micStatus('🎤 Listening' + (session.state === 'active' ? '' : ' for “Hey Balagee”')); };
+    r.onaudiostart = function () { gotAudio = true; logMic('audio flowing'); };
+    r.onspeechstart = function () { logMic('speech detected'); micStatus('🎤 Hearing you…'); };
+    r.onresult = function (ev) {
+      var interim = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var res = ev.results[i];
+        if (res.isFinal) { logMic('final: "' + res[0].transcript + '"'); handle(res[0].transcript, 'voice'); }
+        else interim += res[0].transcript;
+      }
+      if (interim) { clearTimeout(heardTimer); $('live').textContent = interim + '…'; }
+      netErrors = 0;
+    };
+    r.onerror = function (ev) {
+      logMic('error: ' + ev.error);
+      if (ev.error === 'no-speech' || ev.error === 'aborted') return; // normal; onend restarts
+      if (ev.error === 'network' && ++netErrors < 4) { micStatus('🎤 Reconnecting…', true); return; }
+      var msg = MIC_ERRORS[ev.error] || ('Microphone error: ' + ev.error + '. Tap the orb to try again.');
+      if (ev.error === 'not-allowed' && dictation && embedded) { startDictation(); return; }
+      stopAll(msg); micStatus('🎤 ' + (ev.error === 'not-allowed' ? 'Microphone blocked' : 'Microphone stopped'), true);
+    };
+    r.onend = function () {
+      logMic('mic ended');
+      if (!running || earsPaused || engine !== 'native') return;
+      // Avoid a restart storm if the phone keeps ending instantly.
+      var quick = Date.now() - lastStartAt < 1000 && !gotAudio;
+      quickEnds = quick ? quickEnds + 1 : 0;
+      if (quickEnds > 8) { stopAll('The microphone keeps stopping immediately. Close other apps using the mic (Bixby, Google Assistant, calls), then tap the orb.'); micStatus('🎤 Microphone stopped', true); return; }
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(listenAgain, quickEnds > 3 ? 1500 : netErrors ? 2500 : 150);
+    };
+    return r;
+  }
+  function listenAgain() {
+    if (!running || earsPaused || engine !== 'native') return;
+    try { rec.start(); } catch (e) { logMic('restart skipped: ' + e.message); }
+  }
+
+  function startNative() {
+    rec = makeRec();
+    engine = 'native';
+    rec.start();
+  }
+
+  var dictationWired = false;
+  function startDictation() {
+    if (!dictation) {
+      stopAll(SR ? MIC_ERRORS['not-allowed'] : 'This browser has no speech recognition. Open Bala-Gee in Google Chrome. You can still type below.');
+      micStatus('🎤 Voice not available here', true); return;
+    }
+    engine = 'dictation';
+    if (!dictationWired) {
+      dictationWired = true;
+      dictation.onPartial(function (e) { $('live').textContent = e.text + '…'; });
+      dictation.onFinal(function (e) { handle(e.text, 'voice'); });
+      dictation.onState(function (e) {
+        logMic('dictation ' + e.state + (e.reason ? ' (' + e.reason + ')' : ''));
+        if (e.state !== 'idle' || !running || engine !== 'dictation') return;
+        if (e.reason === 'viewer_stopped') { stopAll('Stopped listening.'); return; }
+        dictation.start().catch(function () { stopAll('Microphone paused by the browser — tap the orb to keep listening.'); });
+      });
+    }
+    micStatus('🎤 Listening');
+    dictation.start().catch(function (err) {
+      stopAll(err && err.code === 'not_granted' ? 'Microphone permission was declined. You can type instead.' : 'Could not start the microphone. Tap the orb to retry.');
+    });
+  }
+
+  function pauseEars() {
+    earsPaused = true;
+    clearTimeout(restartTimer);
+    try { if (engine === 'native' && rec) rec.abort(); } catch (e) {}
+  }
+  function resumeEars() {
+    earsPaused = false;
+    if (!running || engine !== 'native') return;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(listenAgain, 60);
+  }
+
+  function startAll() {
+    running = true; quickEnds = 0; netErrors = 0; holdScreen(true);
+    try { if (window.speechSynthesis) speechSynthesis.getVoices(); } catch (e) {}
+    micStatus('🎤 Starting microphone…');
+    if (dictation && embedded) startDictation();
+    else if (SR) { try { startNative(); } catch (e) { logMic('start failed: ' + e.message); startDictation(); } }
+    else startDictation();
+    refreshUi();
+    if (running) addMsg('sys', 'Microphone on. Say "Hey Balagee". What I hear appears under the orb.');
+  }
+  function stopAll(why) {
+    running = false; engine = 'none'; holdScreen(false);
+    clearTimeout(restartTimer);
+    try { rec && rec.abort(); } catch (e) {}
+    try { dictation && dictation.stop(); } catch (e) {}
+    rec = null; $('live').textContent = '';
+    micStatus('🎤 Microphone off');
+    if (why) addMsg('sys', why);
+    refreshUi();
+  }
+
+  // ------------------------------------------------------------- AI brain
+  var sample = null;
+  var MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
+  function aiStatusText() {
+    if (sample) return '✅ Connected to Claude (inside the Claude app).';
+    if (settings.key) return 'Key saved. Tap "Test AI" to check it works.';
+    return '⚠️ No key yet. Questions that are not phone commands need an Anthropic API key.';
+  }
+  function aiError(code, message) { var e = new Error(message); e.code = code; return e; }
+  function callAnthropic(history, modelIdx) {
+    modelIdx = modelIdx || 0;
+    return fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': settings.key, 'anthropic-version': '2023-06-01',
+                 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: MODELS[modelIdx], max_tokens: 300, system: B.SYSTEM_PROMPT, messages: history })
+    }).catch(function () {
+      throw aiError('offline', 'I could not reach the AI. Check your internet connection.');
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.ok) return (j.content || []).map(function (c) { return c.text || ''; }).join('').trim() || '…';
+        var m = (j.error && j.error.message) || ('HTTP ' + r.status);
+        if ((r.status === 404 || /model/i.test(m) && r.status === 400) && modelIdx + 1 < MODELS.length) return callAnthropic(history, modelIdx + 1);
+        if (r.status === 401) throw aiError('bad_key', 'The API key was rejected. Copy it again from console.anthropic.com → API keys, and paste it in ⚙ Settings.');
+        if (r.status === 403) throw aiError('forbidden', 'This API key is not allowed to do that. Create a new key at console.anthropic.com.');
+        if (/credit|billing|balance/i.test(m)) throw aiError('no_credit', 'Your Anthropic account has no credit. Add some at console.anthropic.com → Billing (a small amount lasts a long time).');
+        if (r.status === 429) throw aiError('rate_limited', 'Too many questions too quickly. Wait a few seconds and ask again.');
+        if (r.status >= 500 || r.status === 529) throw aiError('busy', 'The AI service is busy right now. Try again in a moment.');
+        throw aiError('api', 'The AI returned an error: ' + m);
+      });
+    });
+  }
+  function askAi(history) {
+    if (sample) {
+      var msgs = history.map(function (m, i) {
+        return { role: m.role, content: i === 0 ? B.SYSTEM_PROMPT + '\n\nUser said: ' + m.content : m.content };
+      });
+      return sample(msgs, { modelTier: 'quick', cache: false }).then(function (r) { return r.text; });
+    }
+    if (settings.key) return callAnthropic(history);
+    return Promise.reject(aiError('no_key', 'To answer questions like that I need my AI brain. Tap ⚙ Settings, paste your Anthropic API key under "AI brain", then tap Test AI.'));
+  }
+
+  // --------------------------------------------------------- in-app clock
+  var timers = [];
+  function scheduleLocal(r) {
+    if (r.intent === 'timer' && r.data) {
+      var id = setTimeout(function () { ring('Your ' + B.formatDuration(r.data.seconds) + ' timer is done.'); }, r.data.seconds * 1000);
+      timers.push(id);
+    }
+    if (r.intent === 'alarm' && r.data) {
+      var now = new Date(), at = new Date(now);
+      at.setHours(r.data.hour, r.data.minute, 0, 0);
+      if (at <= now) at.setDate(at.getDate() + 1);
+      if (at - now < 2147483647) timers.push(setTimeout(function () { ring('Alarm! It is ' + B.formatTime(new Date()) + '.'); }, at - now));
+    }
+  }
+  function ring(text) {
+    addMsg('bot', '🔔 ' + text, 'Bala-Gee');
+    try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+    speak(text);
+  }
+
+  // --------------------------------------------------------- the brain loop
+  var opener = function (url) {
+    // Phones only let a page open the dialer/apps from a tap; try, and keep the button as the fallback.
+    if (/^(tel|sms|mailto):/.test(url)) { window.location.href = url; return true; }
+    return !!window.open(url, '_blank');
+  };
+  function runAction(a) {
+    var el = addAction(a);
+    if (!settings.auto || (embedded && !window.__balageeTest)) return; // inside Claude: the page may not open apps itself — tap the button
+    try { if (!opener(a.url)) el.classList.add('needs-tap'); } catch (e) { el.classList.add('needs-tap'); }
+  }
+
+  var lastHeard = { text: '', at: 0 };
+  var lastSpoken = { text: '', at: 0 };
+  function isEcho(text) {
+    if (Date.now() - lastSpoken.at > 8000 || !lastSpoken.text) return false;
+    var a = B.normalize(text), b = B.normalize(lastSpoken.text);
+    return a.length > 6 && (b.indexOf(a) !== -1 || a.indexOf(b) !== -1);
+  }
+  function handle(text, source) {
+    text = String(text || '').trim();
+    if (!text) return;
+    var nowMs = Date.now();
+    if (source === 'voice') {
+      if (text === lastHeard.text && nowMs - lastHeard.at < 1500) return; // recogniser double-fire
+      if (isEcho(text)) return;                                           // heard our own voice
+      lastHeard = { text: text, at: nowMs };
+    }
+
+    var r = session.hear(text, new Date());
+    if (r.timeout) { addMsg('sys', r.timeout.reply); }
+    if (source === 'voice') showHeard(text, r.event === 'ignored' ? '— waiting for “Hey Balagee”' : '');
+    if (r.event === 'ignored') {
+      if (source === 'typed') addMsg('sys', 'Sleeping — start with "Hey Balagee".');
+      refreshUi();
+      return;
+    }
+    addMsg('you', text, source === 'typed' ? 'You (typed)' : 'You');
+    if (r.event === 'wake') addMsg('sys', 'Session started — talk freely, no wake word needed.');
+    if (r.event === 'stop') addMsg('sys', 'Session ended.');
+
+    if (r.ai) {
+      busy = true; setUi('thinking'); pauseEars();
+      askAi(session.history).then(function (answer) {
+        session.addAiReply(answer);
+        busy = false; addMsg('bot', answer, 'Bala-Gee · AI'); speak(answer);
+      }).catch(function (err) {
+        busy = false;
+        session.history.pop(); // drop the unanswered question so the next one still works
+        var msg = (err && err.message) || 'The AI did not answer. Please try again.';
+        if (err && err.code === 'rate_limited' && sample) msg = 'Too many questions — wait a moment.';
+        addMsg('bot', msg, 'Bala-Gee');
+        if (err && (err.code === 'no_key' || err.code === 'bad_key' || err.code === 'no_credit')) addSettingsButton();
+        refreshUi(); resumeEars(); speak(err && err.code === 'no_key' ? 'I need an API key for that. Open settings to add it.' : msg);
+      });
+      return;
+    }
+    if (r.reply) addMsg('bot', r.reply, 'Bala-Gee');
+    if (r.action) { scheduleLocal(r); runAction(r.action); }
+    refreshUi();
+    speak(r.reply);
+  }
+
+  function addSettingsButton() {
+    var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'action'; bt.textContent = '⚙  Open AI settings';
+    bt.onclick = function () { openSettings('aiSection'); };
+    $('log').appendChild(bt); $('log').scrollTop = 1e9;
+  }
+
+  // ------------------------------------------- keep screen on while listening
+  var wakeLock = null;
+  function holdScreen(on) {
+    try {
+      if (on && navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; l.addEventListener('release', function () { wakeLock = null; }); }).catch(function () {});
+      if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && running) { holdScreen(true); if (engine === 'native' && rec && !earsPaused) { try { rec.start(); } catch (e) {} } }
+  });
+
+  // ------------------------------------------------------- install as an app
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+  window.addEventListener('appinstalled', function () { $('installBtn').hidden = true; addMsg('sys', 'Installed! Open Bala-Gee from your home screen.'); });
+  $('installBtn').onclick = function () { if (installEvt) { installEvt.prompt(); installEvt = null; $('installBtn').hidden = true; } };
+  if (!embedded && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+
+  // --------------------------------------------------------------- wiring
+  $('orb').addEventListener('click', function () {
+    if (running) { stopAll('Stopped listening.'); session.state = 'sleeping'; refreshUi(); }
+    else startAll();
+  });
+  $('composer').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('typed').value; $('typed').value = '';
+    handle(v, 'typed');
+  });
+
+  var EXAMPLES = ['Hey Balagee', 'what time is it', 'what day is today', 'set an alarm for 6:30 am', 'set a timer for 5 minutes',
+    'call mom', 'whatsapp dad saying on my way', 'send an email to someone at gmail dot com saying hello', 'open youtube',
+    'play lofi music', 'navigate to the airport', 'tell me a fun fact', 'stop session'];
+  EXAMPLES.forEach(function (ex) {
+    var c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.textContent = ex;
+    c.onclick = function () { $('settings').close(); handle(ex, 'typed'); };
+    $('examples').appendChild(c);
+  });
+
+  function renderContacts() {
+    var box = $('contacts'); box.textContent = '';
+    contacts.forEach(function (c, i) {
+      var row = document.createElement('div'); row.className = 'row';
+      [['name', 'Name'], ['phone', 'Phone'], ['email', 'Email'], ['aliases', 'Aliases']].forEach(function (f) {
+        var inp = document.createElement('input'); inp.placeholder = f[1]; inp.dataset.f = f[0]; inp.dataset.i = i;
+        inp.value = f[0] === 'aliases' ? (c.aliases || []).join(', ') : (c[f[0]] || '');
+        row.appendChild(inp);
+      });
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '✕';
+      del.onclick = function () { readContacts(); contacts.splice(i, 1); renderContacts(); };
+      row.appendChild(del); box.appendChild(row);
+    });
+  }
+  function readContacts() {
+    document.querySelectorAll('#contacts input').forEach(function (inp) {
+      var c = contacts[+inp.dataset.i]; if (!c) return;
+      c[inp.dataset.f] = inp.dataset.f === 'aliases' ? inp.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : inp.value.trim();
+    });
+  }
+  $('addContact').onclick = function () { readContacts(); contacts.push({ name: '', phone: '', email: '', aliases: [] }); renderContacts(); };
+  function openSettings(scrollTo) {
+    renderContacts();
+    $('optVoice').checked = settings.voice; $('optAuto').checked = settings.auto;
+    $('optIdle').value = settings.idleMin; $('optLang').value = settings.lang; $('optKey').value = settings.key;
+    $('aiStatus').textContent = aiStatusText();
+    $('diagLog').textContent = diag.slice().reverse().join('\n') || '(no microphone events yet — tap the orb first)';
+    $('settings').showModal();
+    if (scrollTo) setTimeout(function () { $(scrollTo).scrollIntoView({ block: 'start' }); }, 50);
+  }
+  function saveSettings(quiet) {
+    readContacts();
+    contacts = contacts.filter(function (c) { return c.name; });
+    settings.voice = $('optVoice').checked; settings.auto = $('optAuto').checked;
+    settings.idleMin = Math.max(0, +$('optIdle').value || 0); settings.lang = $('optLang').value;
+    settings.key = $('optKey').value.replace(/\s+/g, '');
+    save('contacts', contacts); save('settings', settings);
+    session.contacts = contacts; session.idleTimeoutMs = settings.idleMin * 60000;
+    if (rec) rec.lang = settings.lang;
+    if (!quiet) addMsg('sys', 'Settings saved.');
+  }
+  $('openSettings').onclick = function () { openSettings(); };
+  $('closeSettings').onclick = function () { saveSettings(true); $('settings').close(); };
+  $('saveSettings').onclick = function () { saveSettings(); $('settings').close(); };
+  $('optKey').addEventListener('change', function () { saveSettings(true); }); // save quietly: changing text here would move the Test button mid-tap
+  $('testAi').onclick = function () {
+    saveSettings(true);
+    var st = $('aiStatus');
+    if (!settings.key && !sample) { st.textContent = '⚠️ Paste your API key first.'; return; }
+    if (settings.key && !/^sk-ant-/.test(settings.key)) { st.textContent = '⚠️ That does not look like an Anthropic key (it should start with sk-ant-).'; return; }
+    st.textContent = 'Testing…';
+    askAi([{ role: 'user', content: 'Reply with exactly: Bala-Gee AI is working.' }])
+      .then(function (t) { st.textContent = '✅ Works! The AI said: ' + t; })
+      .catch(function (e) { st.textContent = '❌ ' + e.message; });
+  };
+  $('testMic').onclick = function () {
+    $('settings').close();
+    if (!running) startAll();
+    addMsg('sys', 'Mic test: say anything. Your words appear under the orb. If nothing appears, open ⚙ Settings → Microphone check to see why.');
+  };
+
+  // ------------------------------------------------------------ self-test
+  var ST = { version: 'v3', steps: {} };
+  function stSet(n, text, cls) { var el = $('st' + n); el.textContent = text; el.className = 'res' + (cls ? ' ' + cls : ''); ST.steps[n] = (cls === 'ok' ? 'PASS' : cls === 'bad' ? 'FAIL' : 'INFO') + ' | ' + text; stReport(); }
+  function phoneInfo() {
+    var ua = navigator.userAgent, info = [];
+    var android = (ua.match(/Android ([\d.]+)/) || [])[1];
+    var chrome = (ua.match(/Chrome\/([\d.]+)/) || [])[1];
+    var samsung = /SamsungBrowser/i.test(ua), inApp = /; wv\)|FBAN|FBAV|Instagram|Line\//i.test(ua);
+    var browser = samsung ? 'Samsung Internet' : inApp ? 'In-app browser' : /EdgA/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : chrome ? 'Chrome ' + chrome.split('.')[0] : 'Unknown';
+    var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    var problems = [];
+    if (samsung || inApp || /Firefox/.test(ua)) problems.push('Open Bala-Gee in Google Chrome (this browser cannot do voice).');
+    if (!SR) problems.push('Speech recognition is missing in this browser.');
+    if (!window.isSecureContext) problems.push('Page is not secure (https needed).');
+    info.push('Device: ' + (android ? 'Android ' + android : (/iPhone|iPad/.test(ua) ? 'iPhone/iPad' : 'Other')) + ' · ' + browser + (installed ? ' · installed app' : ' · browser tab'));
+    info.push('Speech recognition: ' + (SR ? 'yes' : 'NO'));
+    var voices = []; try { voices = speechSynthesis.getVoices(); } catch (e) {}
+    info.push('Voices: ' + voices.length + (voices.some(function (v) { return v.lang === 'en-IN'; }) ? ' (Indian English available)' : ''));
+    info.push('Keep screen awake: ' + ('wakeLock' in navigator ? 'yes' : 'no') + ' · Online: ' + (navigator.onLine ? 'yes' : 'NO'));
+    info.push('Language: ' + settings.lang + ' · AI key saved: ' + (settings.key ? 'yes' : 'no'));
+    ST.ua = ua;
+    var done = function (perm) {
+      info.push('Mic permission: ' + perm);
+      if (perm === 'denied') problems.push('Microphone is blocked for this site — allow it in Chrome site settings.');
+      stSet(1, info.join('\n') + (problems.length ? '\n⚠️ ' + problems.join('\n⚠️ ') : '\n✅ Phone looks ready.'), problems.length ? 'bad' : 'ok');
+    };
+    try { navigator.permissions.query({ name: 'microphone' }).then(function (p) { done(p.state); }, function () { done('unknown'); }); } catch (e) { done('unknown'); }
+  }
+  var EXPECT = {
+    2: function (t) { var w = B.detectWake(t); return w.woke ? 'woke ✔' : null; },
+    3: function (t) { return B.parseIntent(t, { contacts: contacts }).intent === 'time' ? 'understood as "time" ✔' : null; },
+    4: function (t) { var w = B.detectWake(t); if (!w.woke) return null; var i = B.parseIntent(w.rest, { contacts: contacts }); return i.intent === 'call' ? 'woke + understood "call" ✔' : null; }
+  };
+  var stRec = null;
+  function voiceStep(n, btn) {
+    if (!SR) { stSet(n, 'No speech recognition in this browser. Use Chrome.', 'bad'); return; }
+    if (running) stopAll();
+    try { if (stRec) stRec.abort(); } catch (e) {}
+    var ev = [], t0 = Date.now(), heard = '', finished = false;
+    var r = new SR(); stRec = r;
+    r.lang = settings.lang; r.continuous = false; r.interimResults = true; r.maxAlternatives = 3;
+    var log = function (x) { ev.push(((Date.now() - t0) / 1000).toFixed(1) + 's ' + x); };
+    var finish = function (forced) {
+      if (finished) return; finished = true; btn.disabled = false; btn.textContent = 'Try again';
+      var ok = heard && EXPECT[n](heard);
+      var head = heard ? 'Heard: "' + heard + '"\n' + (ok ? '✅ ' + ok : '❌ Not recognised as expected') : '❌ Heard nothing' + (forced ? ' (timed out)' : '');
+      stSet(n, head + '\nEvents: ' + ev.join(', '), ok ? 'ok' : 'bad');
+    };
+    r.onstart = function () { log('start'); stSet(n, '🎤 Listening… speak now'); };
+    r.onaudiostart = function () { log('audio'); };
+    r.onspeechstart = function () { log('speech'); };
+    r.onresult = function (e) {
+      var res = e.results[e.results.length - 1];
+      var alts = []; for (var k = 0; k < res.length; k++) alts.push(res[k].transcript);
+      if (res.isFinal) {
+        log('final');
+        // use whichever alternative matches, so we learn every way the phone hears it
+        heard = alts.find(function (a) { return EXPECT[n](a); }) || alts[0];
+        if (alts.length > 1) ev.push('alternatives: ' + alts.join(' | '));
+      } else $('st' + n).textContent = '🎤 ' + alts[0] + '…';
+    };
+    r.onerror = function (e) { log('error:' + e.error); if (MIC_ERRORS[e.error]) ev.push(MIC_ERRORS[e.error]); };
+    r.onend = function () { log('end'); finish(false); };
+    btn.disabled = true; btn.textContent = 'Listening…';
+    stSet(n, 'Starting microphone…');
+    try { r.start(); } catch (e) { log('start failed: ' + e.message); finish(false); }
+    setTimeout(function () { if (!finished) { try { r.stop(); } catch (e) {} setTimeout(function () { finish(true); }, 1500); } }, 10000);
+  }
+  function stReport() {
+    var lines = ['Bala-Gee self-test ' + ST.version + ' · ' + new Date().toString().slice(0, 24)];
+    [1, 2, 3, 4, 5, 6].forEach(function (n) { lines.push('', '[' + n + '] ' + (ST.steps[n] || 'not run')); });
+    lines.push('', 'UA: ' + (ST.ua || navigator.userAgent));
+    if (diag.length) lines.push('', 'Mic log:', diag.join('\n'));
+    $('stReport').value = lines.join('\n');
+  }
+  function openSelftest() {
+    if ($('settings').open) $('settings').close();
+    ST.steps = {}; [2, 3, 4, 5, 6, 7].forEach(function (n) { $('st' + n).textContent = ''; });
+    $('selftest').showModal(); phoneInfo(); stReport();
+  }
+  $('openSelftest').onclick = openSelftest;
+  document.querySelectorAll('[data-voice]').forEach(function (b) { b.onclick = function () { voiceStep(+b.dataset.voice, b); }; });
+  $('stPlay').onclick = function () {
+    stSet(5, 'Playing… did you hear "Hello, I am Bala-Gee"?');
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance('Hello, I am Bala-Gee.'); u.lang = settings.lang; var v = pickVoice(); if (v) u.voice = v;
+      u.onerror = function (e) { stSet(5, 'Speaker error: ' + (e.error || 'unknown'), 'bad'); };
+      speechSynthesis.speak(u);
+    } catch (e) { stSet(5, 'Text-to-speech not available: ' + e.message, 'bad'); }
+  };
+  $('stHeardYes').onclick = function () { stSet(5, 'Speaker works ✔', 'ok'); };
+  $('stHeardNo').onclick = function () { stSet(5, 'User heard nothing (check volume / media volume, or install Google Speech Services)', 'bad'); };
+  $('stAi').onclick = function () {
+    if (!settings.key && !sample) { stSet(6, 'Skipped — no API key saved yet (⚙ Settings → AI brain).', ''); return; }
+    stSet(6, 'Testing…');
+    askAi([{ role: 'user', content: 'Reply with exactly: Bala-Gee AI is working.' }])
+      .then(function (t) { stSet(6, 'AI works ✔ — said: ' + t, 'ok'); })
+      .catch(function (e) { stSet(6, (e.code || 'error') + ': ' + e.message, 'bad'); });
+  };
+  $('stCopy').onclick = function () {
+    stReport();
+    var txt = $('stReport').value;
+    var fallback = function () { $('stReport').focus(); $('stReport').select(); $('st7').textContent = 'Selected — press and hold, then Copy.'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { $('st7').textContent = '✅ Copied. Paste it in the chat with Claude.'; }, fallback);
+    else fallback();
+  };
+  $('stClose').onclick = function () { try { stRec && stRec.abort(); } catch (e) {} $('selftest').close(); };
+  if (location.hash === '#selftest') setTimeout(openSelftest, 300);
+
+  // Light up Claude-provided extras when available (null outside Claude).
+  if (window.claude && window.claude.use) {
+    window.claude.use('sample').then(function (s) { sample = s; }).catch(function () {});
+    window.claude.use('dictation').then(function (d) { dictation = d; }).catch(function () {});
+    window.claude.use('tts').then(function (t) { ttsCap = t; }).catch(function () {});
+  }
+  setInterval(function () { var t = session.tick(Date.now()); if (t) { addMsg('sys', t.reply); refreshUi(); speak(t.reply); } }, 5000);
+
+  refreshUi();
+  if (embedded) addMsg('sys', 'Demo mode inside Claude: tap the buttons under replies to call, text or open apps. For fully hands-free use, open the standalone file in Chrome on your phone.');
+  addMsg('bot', 'Hi, I\'m Bala-Gee. Tap the orb and say "Hey Balagee" — then just keep talking. Say "stop session" when you\'re done. Add your contacts in ⚙ settings.', 'Bala-Gee');
+
+  // test hook
+  window.__balagee = { session: session, handle: handle, get running() { return running; }, settings: settings,
+                       setOpener: function (f) { opener = f; } };
+})();
+</script>
+</body>
+</html>
